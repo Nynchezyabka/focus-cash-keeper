@@ -16,7 +16,7 @@ import {
   confirmIncome,
   dayKey,
   periodOf,
-  toggleIncomeSkip,
+  setIncomeSkipped,
   incomeUpcoming,
   moveIncome,
   nextIncome,
@@ -166,12 +166,12 @@ function Incomes({ s }: { s: State }) {
                   <label className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
                     <span>
                       {i.skip === periodOf(new Date())
-                        ? "В этом месяце не учитывается — уже внесли вручную"
+                        ? "В\u00a0этом месяце не\u00a0ждём"
                         : "Учитывать в этом месяце"}
                     </span>
                     <Switch
                       checked={i.skip !== periodOf(new Date())}
-                      onCheckedChange={() => toggleIncomeSkip(i.id, periodOf(new Date()))}
+                      onCheckedChange={(checked) => setIncomeSkipped(i.id, periodOf(new Date()), !checked)}
                     />
                   </label>
                   <div className="mt-3 flex items-center gap-2 border-t border-border pt-3">
@@ -482,7 +482,20 @@ function IncomeEditor({ draft, onClose }: { draft: Draft | null; onClose: () => 
                         ? x.incomeAck
                         : { ...x.incomeAck, [item.id]: dayKey(new Date()) },
                     }
-                  : { ...x, incomes: x.incomes.map((y) => (y.id === item.id ? item : y)) },
+                  : {
+                      ...x,
+                      incomes: x.incomes.map((y) =>
+                        y.id === item.id
+                          ? {
+                              ...item,
+                              ...(y.skip ? { skip: y.skip } : {}),
+                              ...(y.nextOn && y.day === item.day && y.once === item.once
+                                ? { nextOn: y.nextOn }
+                                : {}),
+                            }
+                          : y,
+                      ),
+                    },
               );
               onClose();
             }}
@@ -498,10 +511,7 @@ function IncomeEditor({ draft, onClose }: { draft: Draft | null; onClose: () => 
 /** opens the same income editor from the calendar or the 30-day strip */
 export function IncomeEditFlow({ s, id, onClose }: { s: State; id: string; onClose: () => void }) {
   const i = s.incomes.find((x) => x.id === id);
-  const [editing, setEditing] = useState(false);
   if (!i) return null;
-  if (!editing)
-    return <ArrivedDialog s={s} inc={i} onClose={onClose} onEdit={() => setEditing(true)} />;
   return (
     <IncomeEditor
       draft={{

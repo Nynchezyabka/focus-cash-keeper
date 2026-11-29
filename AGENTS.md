@@ -40,3 +40,4 @@
 - Final payment settlement is a marker on its linked expense transaction, not a changed plan amount; remainingPayment and schedule totals respect it so undo/export stay deterministic.
 - One-off receipts within the current planned-income interval bypass long-range smoothing; planned receipts carry incomeId and legacy ones match exact source names to avoid counting salary as a gift.
 - Chat multi-selection copies clean visible messages in chronological order and deletes only selected indices while sending is disabled, preserving saved chat sync.
+- Use explicit income skips and latest-occurrence reminders; shared calendar edits preserve skips to prevent reactivation.

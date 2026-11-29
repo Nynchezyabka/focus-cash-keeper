@@ -44,7 +44,7 @@ import {
   nextIncome,
   markIncomeArrived,
   periodOf,
-  toggleIncomeSkip,
+  setIncomeSkipped,
   setCushion,
   takeFromCushion,
   reconcile,
@@ -593,7 +593,7 @@ function IncomeArrived({ p }: { p: NonNullable<ReturnType<typeof pendingIncome>>
             size="sm"
             variant="outline"
             onClick={() => {
-              toggleIncomeSkip(p.income.id, periodOf(new Date(p.date + "T12:00")));
+              setIncomeSkipped(p.income.id, periodOf(new Date(p.date + "T12:00")), true);
               toast("В этом месяце не ждём");
             }}
           >

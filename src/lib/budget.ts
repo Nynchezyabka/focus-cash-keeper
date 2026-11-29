@@ -518,10 +518,12 @@ export function pendingIncome(s: State, now = new Date()): { income: Income; dat
       continue;
     }
     const past = incomeDates(inc, today).filter(
-      (d) => d <= today && d >= created && periodOf(d) !== inc.skip,
+      (d) => d <= today && d >= created,
     );
     const last = past[past.length - 1];
-    if (!last) continue;
+    // Choose the latest occurrence before applying skip: otherwise skipping November
+    // resurrects an unconfirmed October occurrence of the same income.
+    if (!last || periodOf(last) === inc.skip || inc.skip === periodOf(today)) continue;
     const k = dayKey(last);
     const ackd = s.incomeAck[inc.id];
     if (!ackd || ackd < k) return { income: inc, date: k };
@@ -591,13 +593,17 @@ export function markIncomeArrived(s: State, inc: Income) {
     incomes: x.incomes.map((y) => (y.id === inc.id ? { ...y, nextOn: undefined } : y)),
   }));
 }
-export function toggleIncomeSkip(id: string, period: string) {
+export function setIncomeSkipped(id: string, period: string, skipped: boolean) {
   setState((s) => ({
     ...s,
     incomes: s.incomes.map((y) =>
-      y.id === id ? { ...y, skip: y.skip === period ? undefined : period, nextOn: undefined } : y,
+      y.id === id ? { ...y, skip: skipped ? period : undefined, nextOn: undefined } : y,
     ),
   }));
+}
+export function toggleIncomeSkip(id: string, period: string) {
+  const inc = getState().incomes.find((y) => y.id === id);
+  if (inc) setIncomeSkipped(id, period, inc.skip !== period);
 }
 export function payObligation(
   o: Obligation,
