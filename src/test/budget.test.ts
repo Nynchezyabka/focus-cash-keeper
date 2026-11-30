@@ -81,7 +81,7 @@ describe("editing", () => {
 describe("reserve and cushion", () => {
   beforeEach(() => replaceState(base()));
 
-  it("payments after the next income are not taken from today's money", () => {
+  it("payments after the next income are reserved while retaining 500 per day", () => {
     // 28 Oct: 9 954 on card, salary 25 000 on 30 Oct, return 12 000 on 3 Nov, Ozon 8 902 on 26 Nov
     const now = new Date(2026, 9, 28);
     replaceState({

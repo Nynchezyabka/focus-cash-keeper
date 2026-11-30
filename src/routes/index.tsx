@@ -48,6 +48,7 @@ import {
   setCushion,
   takeFromCushion,
   reconcile,
+  remainingPayment,
   removeTx,
   rub,
   setState,
@@ -446,21 +447,21 @@ function ReserveDialog({
           <DialogTitle>Что отложено</DialogTitle>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">
-          Эти деньги лежат на карте или наличными, но уже «заняты»: платежами до дохода и тем, что
-          понадобится позже, когда доходы меньше. Так сумма на день остаётся ровной и не
-          проваливается после следующей зарплаты. В «Сегодня свободно» они не входят — и никуда не
-          пропадают.
+          Эти деньги остаются на карте или наличными, но не входят в «Сегодня свободно».
+          Здесь неоплаченная часть платежей ближайших 60 дней и деньги на следующие недели.
+          Ожидаемый доход не обнуляет резерв. При нехватке денег сначала сохраняется доступный
+          минимум на жизнь.
         </p>
         {c.reserved.length + c.saving.length === 0 && c.aheadEven === 0 && (
           <p className="text-sm">
-            Сейчас ничего не отложено — до {dm(c.next.date)} платежей нет, а следующие доходы
-            покрывают платежи позже.
+            Сейчас ничего не отложено: ближайшие платежи уже оплачены, их нет
+            в плане или доступные деньги нужны на минимум для жизни.
           </p>
         )}
         {c.reserved.length > 0 && (
           <div>
             <p className="mb-1 text-xs text-muted-foreground">
-              Платежи до {dm(c.next.date)} — целиком
+              Платежи до {dm(c.next.date)} — осталось оплатить
             </p>
             <ul className="divide-y divide-border rounded-xl bg-secondary text-sm">
               {c.reserved.map(({ o, due }) => (
@@ -468,7 +469,7 @@ function ReserveDialog({
                   <span className="truncate">
                     {o.name} · {dm(due)}
                   </span>
-                  <span className="tabular-nums">{rub(o.amount)}</span>
+                  <span className="tabular-nums">{rub(remainingPayment(getState(), o, due))}</span>
                 </li>
               ))}
             </ul>
@@ -477,17 +478,17 @@ function ReserveDialog({
         {c.saving.length > 0 && (
           <div>
             <p className="mb-1 text-xs text-muted-foreground">
-              Откладываю заранее на платежи после {dm(c.next.date)} — следующий доход их целиком не
-              покроет
+              Отложено заранее на платежи после {dm(c.next.date)},
+              даже если до них ожидается доход
             </p>
             <ul className="divide-y divide-border rounded-xl bg-secondary text-sm">
               {c.saving.map(({ o, due, part }) => (
-                <li key={o.id} className="flex justify-between gap-2 px-3 py-2">
+                <li key={`${o.id}:${dayKey(due)}`} className="flex justify-between gap-2 px-3 py-2">
                   <span className="truncate">
                     {o.name} · {dm(due)}
                   </span>
                   <span className="tabular-nums">
-                    {rub(part)} из {rub(o.amount)}
+                    {rub(part)} из {rub(remainingPayment(getState(), o, due))}
                   </span>
                 </li>
               ))}

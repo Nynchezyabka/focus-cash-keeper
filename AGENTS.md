@@ -38,6 +38,6 @@
 - Budget is mirrored to IndexedDB (src/lib/shadow-store.ts) and restored at launch by storage-guard.ts only when the live budget is empty, before device sync starts — survives localStorage wipes offline.
 
 - Final payment settlement is a marker on its linked expense transaction, not a changed plan amount; remainingPayment and schedule totals respect it so undo/export stay deterministic.
-- One-off receipts within the current planned-income interval bypass long-range smoothing; planned receipts carry incomeId and legacy ones match exact source names to avoid counting salary as a gift.
+- Extra income uses incomeId/exact legacy names; reserve unpaid 60-day payments first and cap/rebase carry at two norms, so gifts and changed plans cannot inflate today.
 - Chat multi-selection copies clean visible messages in chronological order and deletes only selected indices while sending is disabled, preserving saved chat sync.
 - Use explicit income skips and latest-occurrence reminders; shared calendar edits preserve skips to prevent reactivation.
