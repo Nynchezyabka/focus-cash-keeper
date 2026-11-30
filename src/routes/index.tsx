@@ -101,7 +101,7 @@ function Today({ s }: { s: State }) {
   useEffect(() => {
     if (!s.dailyCarry) return;
     const log = s.carryLog;
-    if (log && log.day === c.todayKey && Math.abs(log.norm - c.baseNorm) < 1) return;
+    if (log && log.day === c.todayKey && Math.abs(log.norm - c.baseNorm) < 1 && Math.abs(log.carry - c.carry) < 1) return;
     setState((x) => ({ ...x, carryLog: { day: c.todayKey, norm: c.baseNorm, carry: c.carry } }));
   }, [s.dailyCarry, s.carryLog, c.todayKey, c.baseNorm, c.carry]);
   const showOver = c.overspend > 0 && s.overspendHandled !== c.todayKey;
@@ -137,7 +137,7 @@ function Today({ s }: { s: State }) {
               onClick={() => setDialog("reserve")}
               className="mt-2 text-xs text-muted-foreground underline decoration-dotted underline-offset-4"
             >
-              ещё {rub(c.aheadHeld)} придержано наперёд — дальше денег приходит меньше. Зачем?
+              ещё {rub(c.aheadHeld)} отложено на будущие платежи и следующие недели. Зачем?
             </button>
           )}
           <Link

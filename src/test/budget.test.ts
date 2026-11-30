@@ -106,9 +106,9 @@ describe("reserve and cushion", () => {
     const c = calc(getState(), now);
     expect(c.reserve).toBe(0);
     expect(c.shortfall).toBe(0);
-    // not all 9 954 in 2 days: the steady rate that also covers November payments
-    expect(c.dailyNorm).toBeGreaterThan(500);
-    expect(c.dailyNorm).toBeLessThan(4977);
+    // Future payments are now protected from real money, retaining 500/day.
+    expect(c.dailyNorm).toBe(500);
+    expect(c.setAside).toBe(8954);
   });
 
   it("a big income is not spent in a short stretch: the daily amount stays steady", async () => {

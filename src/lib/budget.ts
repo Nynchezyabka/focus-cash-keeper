@@ -674,7 +674,7 @@ export function moveObligation(id: string, date: string) {
 export const MIN_DAILY = 500;
 /** Unspent money carried into today: grows day by day until spent; an overspent day resets it to 0
  *  (the overspend then lowers the pool and spreads over all days). */
-export function carriedIn(s: State, today: Date): number {
+export function carriedIn(s: State, today: Date, normLimit = Infinity): number {
   const log = s.carryLog;
   if (!s.dailyCarry || !log || !safeKey(log.day)) return 0;
   const tk = dayKey(today);
@@ -690,7 +690,7 @@ export function carriedIn(s: State, today: Date): number {
         (t) => t.kind === "expense" && !t.goal && !t.obligationId && dayKey(new Date(t.date)) === k,
       )
       .reduce((a, t) => a + t.amount, 0);
-    carry = Math.max(0, carry + log.norm - spent);
+    carry = Math.max(0, carry + Math.min(log.norm, normLimit) - spent);
     d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
   }
   return carry;
@@ -721,8 +721,8 @@ export function calc(s: State, now = new Date()) {
   const reserved = paymentObligations(s)
     .map((o) => ({ o, due: obligationDue(o, now) }))
     .filter(({ o, due }) => due < next.date && !isPaid(s, o, due));
-  // only payments due before the next income are set aside from today's money;
-  // later ones are covered by the incomes that come before them (see forecast smoothing below)
+  // Earlier payments have priority. Also protect unpaid occurrences in the next
+  // 60 days from current money; expected income must not erase this reserve.
   const saving: { o: Obligation; due: Date; part: number }[] = [];
   const reserve = reserved.reduce((a, x) => a + remainingPayment(s, x.o, x.due), 0);
   const tk = dayKey(today);
@@ -736,10 +736,24 @@ export function calc(s: State, now = new Date()) {
   const minDaily = s.minDaily ?? MIN_DAILY;
   const pool = Math.max(0, total + spentToday);
   const floor = Math.min(pool, minDaily * days);
-  const held = Math.min(reserve, Math.max(0, pool - floor));
+  const reserveRoom = Math.min(Math.max(0, pool - floor), Math.max(0, total - minDaily * Math.max(0, days - 1)));
+  const held = Math.min(reserve, reserveRoom);
+  const later = forecast(s, 60, now, pool)
+    .flatMap((g) => g.events)
+    .filter((e) => e.kind === "payment" && !e.paid && e.date >= next.date);
+  let laterRoom = Math.max(0, reserveRoom - held);
+  for (const e of later) {
+    if (laterRoom <= 0) break;
+    const o = paymentObligations(s).find((x) => x.id === e.refId);
+    if (!o) continue;
+    const part = Math.min(laterRoom, e.amount);
+    saving.push({ o, due: e.date, part });
+    laterRoom -= part;
+  }
+  const laterHeld = saving.reduce((a, x) => a + x.part, 0);
   const shortfall = Math.max(0, reserve - held); // payments before the next income not covered once the life minimum is kept
   const payGap = Math.max(0, reserve - pool); // payments not covered by money at all — the same number the Plan shows
-  let dailyNorm = Math.max(0, (pool - held) / days);
+  let dailyNorm = Math.max(0, (pool - held - laterHeld) / days);
   // if later payments need part of today's money (incomes ahead are too small), spend a bit less now
   if (!s.nextIncomeOverride) {
     const extra = Math.min(intervalExtra(s, now), Math.max(0, pool - held));
@@ -749,41 +763,31 @@ export function calc(s: State, now = new Date()) {
   }
   // comfortable norm: more money than needed does not inflate the day, it stays set aside for later payments
   if (s.comfortDaily && s.comfortDaily > 0) dailyNorm = Math.min(dailyNorm, s.comfortDaily);
-  // money kept now for payments after the next income — shown in «Отложено на платежи», not hidden
-  let ahead = Math.min(
-    Math.max(0, total - held),
-    Math.max(0, Math.round(pool - held - dailyNorm * days)),
+  // Additional smoothing/comfort money stays visible, separately from the
+  // already funded later payments. Do not allocate the same payment twice.
+  const aheadEven = Math.min(
+    Math.max(0, total - held - laterHeld),
+    Math.max(0, pool - held - laterHeld - dailyNorm * days),
   );
-  if (ahead > 0) {
-    const later = forecast(s, 60, now, pool)
-      .flatMap((g) => g.events)
-      .filter((e) => e.kind === "payment" && !e.paid && e.date >= next.date);
-    for (const e of later) {
-      if (ahead <= 0) break;
-      const o = paymentObligations(s).find((x) => x.id === e.refId);
-      if (!o) continue;
-      const part = Math.min(ahead, e.amount);
-      saving.push({ o, due: e.date, part });
-      ahead -= part;
-    }
-  }
-  // the rest evens the daily amount with smaller incomes later — still shown, never hidden
-  const aheadEven = Math.max(0, ahead);
-  const aheadHeld = saving.reduce((a, x) => a + x.part, 0) + aheadEven;
+  const aheadHeld = laterHeld + aheadEven;
   // what is shown as «Отложено»: never more than the money actually on the card and in cash right now
   const setAside = Math.min(held + aheadHeld, Math.max(0, total));
   const setAsideShort = Math.max(0, reserve - setAside);
   // carry mode: yesterday's unspent money stays whole for today instead of being spread
-  const carry = s.dailyCarry ? Math.min(carriedIn(s, today), dailyNorm * days) : 0;
+  // Old short-interval norms are not savings. Rebase on today's safe norm and
+  // keep at most two norms, leaving every later day's share and reserves intact.
+  const carry = s.dailyCarry
+    ? Math.min(carriedIn(s, today, dailyNorm), dailyNorm * 2, dailyNorm * Math.max(0, days - 1))
+    : 0;
   const baseNorm = s.dailyCarry ? Math.max(0, dailyNorm - carry / days) : dailyNorm;
   dailyNorm = baseNorm + carry;
   const freeToday = dailyNorm - spentToday;
   // rough week ahead: today's free money plus base norms of the next days (never past the next income)
-  const week = Math.max(0, freeToday) + baseNorm * Math.min(6, Math.max(0, days - 1));
+  const week = Math.min(Math.max(0, total - setAside), Math.max(0, freeToday) + baseNorm * Math.min(6, Math.max(0, days - 1)));
   const overspend = freeToday < 0 ? -freeToday : 0;
   const rest = Math.max(0, total);
   const afterSpread =
-    days > 1 ? Math.max(0, Math.min(dailyNorm * days - spentToday, rest - held) / (days - 1)) : 0;
+    days > 1 ? Math.max(0, (rest - setAside) / (days - 1)) : 0;
   return {
     next,
     days,

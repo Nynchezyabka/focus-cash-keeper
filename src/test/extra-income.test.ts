@@ -19,7 +19,7 @@ const base = (): State => ({
   createdAt: "2026-11-01T00:00:00.000Z",
 });
 describe("one-off income before salary", () => {
-  it("10000 increases the 3-day norm by 10000 / 3, not 10000 / 60", () => {
+  it("10000 funds the 8541 tax first, then increases the 3-day budget", () => {
     const s = base();
     const before = calc(s, now);
     const after = calc(
@@ -40,7 +40,9 @@ describe("one-off income before salary", () => {
       now,
     );
     expect(after.days).toBe(3);
-    expect(after.dailyNorm - before.dailyNorm).toBeCloseTo(10000 / 3);
+    expect(before.dailyNorm).toBe(500);
+    expect(after.saving.reduce((sum, x) => sum + x.part, 0)).toBe(8541);
+    expect(after.dailyNorm).toBeCloseTo((14200 - 8541) / 3);
   });
   it("reserved amounts never exceed the actual 6009 balance after today's 8803 spending", () => {
     const s = {
@@ -66,7 +68,7 @@ describe("one-off income before salary", () => {
     const c = calc(s, now);
     expect(c.aheadHeld + c.held).toBeLessThanOrEqual(6009);
     expect(c.setAside).toBeLessThanOrEqual(6009);
-    expect(c.afterSpread).toBeGreaterThan(0);
+    expect(c.afterSpread).toBeGreaterThanOrEqual(500);
   });
   it("planned receipts are not extra income, including legacy source-name receipts", () => {
     const s = base();
