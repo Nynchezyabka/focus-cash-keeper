@@ -442,7 +442,7 @@ function ReserveDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-sm">
+      <DialogContent className="max-w-sm grid-cols-[minmax(0,1fr)]">
         <DialogHeader>
           <DialogTitle>Что отложено</DialogTitle>
         </DialogHeader>
@@ -466,10 +466,10 @@ function ReserveDialog({
             <ul className="divide-y divide-border rounded-xl bg-secondary text-sm">
               {c.reserved.map(({ o, due }) => (
                 <li key={o.id} className="flex justify-between gap-2 px-3 py-2">
-                  <span className="truncate">
+                  <span className="min-w-0 flex-1 truncate">
                     {o.name} · {dm(due)}
                   </span>
-                  <span className="tabular-nums">{rub(remainingPayment(getState(), o, due))}</span>
+                  <span className="shrink-0 tabular-nums">{rub(remainingPayment(getState(), o, due))}</span>
                 </li>
               ))}
             </ul>
@@ -484,10 +484,10 @@ function ReserveDialog({
             <ul className="divide-y divide-border rounded-xl bg-secondary text-sm">
               {c.saving.map(({ o, due, part }) => (
                 <li key={`${o.id}:${dayKey(due)}`} className="flex justify-between gap-2 px-3 py-2">
-                  <span className="truncate">
+                  <span className="min-w-0 flex-1 truncate">
                     {o.name} · {dm(due)}
                   </span>
-                  <span className="tabular-nums">
+                  <span className="shrink-0 tabular-nums">
                     {rub(part)} из {rub(remainingPayment(getState(), o, due))}
                   </span>
                 </li>
