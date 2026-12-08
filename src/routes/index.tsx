@@ -1,6 +1,5 @@
 import { clearDemo, startDemo } from "@/lib/demo";
-import { GoalsSection } from "@/components/Goals";
-import { activeGoals, cutGoals, goalSaved, overGoals, unassigned } from "@/lib/goals";
+import { SavingsDialog } from "@/components/Savings";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
@@ -45,8 +44,6 @@ import {
   markIncomeArrived,
   periodOf,
   setIncomeSkipped,
-  setCushion,
-  takeFromCushion,
   reconcile,
   remainingPayment,
   removeTx,
@@ -102,7 +99,13 @@ function Today({ s }: { s: State }) {
   useEffect(() => {
     if (!s.dailyCarry) return;
     const log = s.carryLog;
-    if (log && log.day === c.todayKey && Math.abs(log.norm - c.baseNorm) < 1 && Math.abs(log.carry - c.carry) < 1) return;
+    if (
+      log &&
+      log.day === c.todayKey &&
+      Math.abs(log.norm - c.baseNorm) < 1 &&
+      Math.abs(log.carry - c.carry) < 1
+    )
+      return;
     setState((x) => ({ ...x, carryLog: { day: c.todayKey, norm: c.baseNorm, carry: c.carry } }));
   }, [s.dailyCarry, s.carryLog, c.todayKey, c.baseNorm, c.carry]);
   const showOver = c.overspend > 0 && s.overspendHandled !== c.todayKey;
@@ -124,7 +127,8 @@ function Today({ s }: { s: State }) {
           )}
           {c.days > 2 && c.week >= 1 && (
             <p className="mt-1 text-xs text-muted-foreground">
-              на&nbsp;{Math.min(7, c.days)}&nbsp;дн. ≈&nbsp;{rub(c.week)} — можно спокойно закупиться разом
+              на&nbsp;{Math.min(7, c.days)}&nbsp;дн. ≈&nbsp;{rub(c.week)} — можно спокойно
+              закупиться разом
             </p>
           )}
           {c.spentToday > 0 && (
@@ -447,15 +451,15 @@ function ReserveDialog({
           <DialogTitle>Что отложено</DialogTitle>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">
-          Эти деньги остаются на карте или наличными, но не входят в «Сегодня свободно».
-          Здесь неоплаченная часть платежей ближайших 60 дней и деньги на следующие недели.
-          Ожидаемый доход не обнуляет резерв. При нехватке денег сначала сохраняется доступный
-          минимум на жизнь.
+          Эти деньги остаются на карте или наличными, но не входят в «Сегодня свободно». Здесь
+          неоплаченная часть платежей ближайших 60 дней и деньги на следующие недели. Ожидаемый
+          доход не обнуляет резерв. При нехватке денег сначала сохраняется доступный минимум
+          на жизнь.
         </p>
         {c.reserved.length + c.saving.length === 0 && c.aheadEven === 0 && (
           <p className="text-sm">
-            Сейчас ничего не отложено: ближайшие платежи уже оплачены, их нет
-            в плане или доступные деньги нужны на минимум для жизни.
+            Сейчас ничего не отложено: ближайшие платежи уже оплачены, их нет в плане или доступные
+            деньги нужны на минимум для жизни.
           </p>
         )}
         {c.reserved.length > 0 && (
@@ -469,7 +473,9 @@ function ReserveDialog({
                   <span className="min-w-0 flex-1 truncate">
                     {o.name} · {dm(due)}
                   </span>
-                  <span className="shrink-0 tabular-nums">{rub(remainingPayment(getState(), o, due))}</span>
+                  <span className="shrink-0 tabular-nums">
+                    {rub(remainingPayment(getState(), o, due))}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -478,8 +484,7 @@ function ReserveDialog({
         {c.saving.length > 0 && (
           <div>
             <p className="mb-1 text-xs text-muted-foreground">
-              Отложено заранее на платежи после {dm(c.next.date)},
-              даже если до них ожидается доход
+              Отложено заранее на платежи после {dm(c.next.date)}, даже если до них ожидается доход
             </p>
             <ul className="divide-y divide-border rounded-xl bg-secondary text-sm">
               {c.saving.map(({ o, due, part }) => (
@@ -1246,197 +1251,6 @@ function PocketDialog({
             </div>
           </>
         )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function SavingsDialog({ open, onClose, s }: { open: boolean; onClose: () => void; s: State }) {
-  const cashNow = Math.max(0, s.cushionCash ?? 0),
-    cardNow = s.cushion - cashNow;
-  const [card, setCard] = useState("");
-  const [cash, setCash] = useState("");
-  const [take, setTake] = useState("");
-  const [to, setTo] = useState<Method>("card");
-  const [back, setBack] = useState(false);
-  const [date, setDate] = useState("");
-  const [takeGoal, setTakeGoal] = useState("");
-  const [cut, setCut] = useState<Record<string, string> | null>(null);
-  const num = (v: string) => Number(v.replace(/\s/g, "").replace(",", "."));
-  const close = () => {
-    setCard("");
-    setCash("");
-    setTake("");
-    setBack(false);
-    setDate("");
-    setCut(null);
-    onClose();
-  };
-  return (
-    <Dialog open={open} onOpenChange={(o) => !o && close()}>
-      <DialogContent className="max-h-[92vh] max-w-sm overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Накопления</DialogTitle>
-        </DialogHeader>
-        <p className="text-sm text-muted-foreground">
-          Сейчас {rub(s.cushion)}: на карте {rub(cardNow)}, наличными {rub(cashNow)}. В «Сегодня
-          свободно» не входят.
-        </p>
-        <GoalsSection s={s} />
-        <div className="space-y-2 rounded-xl bg-secondary p-3 text-sm text-secondary-foreground">
-          <p className="font-medium">Просто указать сумму</p>
-          <p className="text-xs">
-            Сколько накоплено на самом деле. Остаток на карте и наличные не меняются.
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            <Input
-              inputMode="decimal"
-              placeholder={`На карте (${Math.round(cardNow)})`}
-              value={card}
-              onChange={(e) => setCard(e.target.value)}
-            />
-            <Input
-              inputMode="decimal"
-              placeholder={`Наличными (${Math.round(cashNow)})`}
-              value={cash}
-              onChange={(e) => setCash(e.target.value)}
-            />
-          </div>
-          <Button
-            className="w-full"
-            disabled={!card.trim() && !cash.trim()}
-            onClick={() => {
-              const nc = card.trim() ? num(card) : cardNow,
-                nh = cash.trim() ? num(cash) : cashNow;
-              const over = overGoals(s, nc + nh);
-              if (over > 0 && !cut) {
-                const gs = activeGoals(s).filter((g) => goalSaved(s, g.id) > 0);
-                const held = gs.reduce((a, g) => a + goalSaved(s, g.id), 0);
-                setCut(
-                  Object.fromEntries(
-                    gs.map((g) => [g.id, String(Math.round((goalSaved(s, g.id) / held) * over))]),
-                  ),
-                );
-                return;
-              }
-              const cuts = cut
-                ? Object.fromEntries(Object.entries(cut).map(([k, v]) => [k, num(v) || 0]))
-                : {};
-              const gt = cutGoals(cuts);
-              const list = [...gt, ...setCushion(nc, nh)];
-              if (list.length)
-                undoable("Накопления обновлены", () => list.forEach((t) => removeTx(t.id)));
-              close();
-            }}
-          >
-            {cut ? "Убрать и сохранить" : "Сохранить"}
-          </Button>
-          {cut &&
-            (() => {
-              const over = overGoals(
-                s,
-                (card.trim() ? num(card) : cardNow) + (cash.trim() ? num(cash) : cashNow),
-              );
-              const sum = Object.values(cut).reduce((a, v) => a + (num(v) || 0), 0);
-              return (
-                <div className="space-y-2 rounded-lg bg-background p-2">
-                  <p className="text-xs">
-                    На целях лежит больше, чем накоплено. Из каких целей убрать {rub(over)}?
-                  </p>
-                  {Object.keys(cut).map((id) => {
-                    const g = s.goals?.find((x) => x.id === id);
-                    return (
-                      <label key={id} className="flex items-center gap-2 text-xs">
-                        <span className="flex-1 truncate">
-                          {g?.name} ({rub(goalSaved(s, id))})
-                        </span>
-                        <Input
-                          className="h-8 w-24"
-                          inputMode="decimal"
-                          value={cut[id]}
-                          onChange={(e) => setCut({ ...cut, [id]: e.target.value })}
-                        />
-                      </label>
-                    );
-                  })}
-                  {sum < over && (
-                    <p className="text-xs text-muted-foreground">
-                      Осталось распределить {rub(over - sum)}.
-                    </p>
-                  )}
-                </div>
-              );
-            })()}
-        </div>
-        <div className="space-y-2 rounded-xl bg-muted p-3 text-sm">
-          <p className="font-medium">Взять из накоплений</p>
-          <p className="text-xs text-muted-foreground">
-            Например, из «Кубышки». Деньги прибавятся к карте или наличным и к «Сегодня свободно».
-          </p>
-          <Input
-            inputMode="decimal"
-            placeholder="Сколько, ₽"
-            value={take}
-            onChange={(e) => setTake(e.target.value)}
-          />
-          <MethodToggle value={to} onChange={setTo} />
-          {activeGoals(s).length > 0 && (
-            <select
-              value={takeGoal}
-              onChange={(e) => setTakeGoal(e.target.value)}
-              className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
-            >
-              <option value="">Без цели ({rub(unassigned(s))})</option>
-              {activeGoals(s).map((g) => (
-                <option key={g.id} value={g.id}>
-                  Из цели «{g.name}» ({rub(goalSaved(s, g.id))})
-                </option>
-              ))}
-            </select>
-          )}
-          <label className="flex items-center gap-2 text-xs">
-            <input type="checkbox" checked={back} onChange={(e) => setBack(e.target.checked)} />{" "}
-            Хочу вернуть до даты (появится в Плане платежей)
-          </label>
-          {back && <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />}
-          <Button
-            variant="secondary"
-            className="w-full"
-            disabled={
-              !(num(take) > 0) ||
-              (back && !date) ||
-              (!!takeGoal && num(take) > goalSaved(s, takeGoal))
-            }
-            onClick={() => {
-              const a = Math.min(
-                num(take),
-                s.cushion > 0 ? s.cushion : num(take),
-                takeGoal ? goalSaved(s, takeGoal) : Infinity,
-              );
-              const { t, ob } = takeFromCushion(
-                a,
-                to,
-                back ? date : undefined,
-                takeGoal || undefined,
-              );
-              undoable(`Из накоплений: ${rub(a)}`, () => {
-                removeTx(t.id);
-                if (ob)
-                  setState((x) => ({
-                    ...x,
-                    obligations: x.obligations.filter((o) => o.id !== ob.id),
-                  }));
-              });
-              close();
-            }}
-          >
-            Взять
-          </Button>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          <b>Отложили с карты</b> — запишите трату в категории «Накопления» или нажмите «Отложить» у
-          цели.
-        </p>
       </DialogContent>
     </Dialog>
   );

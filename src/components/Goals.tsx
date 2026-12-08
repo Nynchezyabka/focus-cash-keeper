@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from "react";
 import { ColorPicker } from "./ColorPicker";
 import { goalColor } from "@/lib/colors";
-import { Check, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDownLeft, Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { rub, type Goal, type Method, type State } from "@/lib/budget";
 import {
   activeGoals,
@@ -29,7 +29,7 @@ const num = (v: string) => Number(v.replace(/\s/g, "").replace(",", "."));
 const monthName = (d: string) =>
   new Date(d + "-01").toLocaleDateString("ru-RU", { month: "long", year: "numeric" });
 
-export function GoalsSection({ s }: { s: State }) {
+export function GoalsSection({ s, onTake }: { s: State; onTake?: (id: string) => void }) {
   const [edit, setEdit] = useState<Partial<Goal> | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const goals = activeGoals(s);
@@ -38,7 +38,7 @@ export function GoalsSection({ s }: { s: State }) {
   const fam = getFamily();
   return (
     <div className="space-y-2">
-      <div className="flex items-baseline justify-between">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2">
         <p className="font-medium">Цели</p>
         <span className="text-xs text-muted-foreground">Без цели: {rub(unassigned(s))}</span>
       </div>
@@ -82,8 +82,8 @@ export function GoalsSection({ s }: { s: State }) {
               className="w-full text-left"
               onClick={() => setOpen(open === g.id ? null : g.id)}
             >
-              <p className="flex justify-between gap-2">
-                <span className="truncate">
+              <p className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                <span className="min-w-0 break-words">
                   {g.name}
                   {g.family ? " · семейная" : ""}
                 </span>
@@ -110,7 +110,13 @@ export function GoalsSection({ s }: { s: State }) {
               )}
             </button>
             {open === g.id && (
-              <GoalActions s={s} g={g} onEdit={() => setEdit(g)} onDone={() => setOpen(null)} />
+              <GoalActions
+                s={s}
+                g={g}
+                {...(onTake ? { onTake: () => onTake(g.id) } : {})}
+                onEdit={() => setEdit(g)}
+                onDone={() => setOpen(null)}
+              />
             )}
           </div>
         );
@@ -143,11 +149,13 @@ function GoalActions({
   g,
   onEdit,
   onDone,
+  onTake,
 }: {
   s: State;
   g: Goal;
   onEdit: () => void;
   onDone: () => void;
+  onTake?: () => void;
 }) {
   const [mode, setMode] = useState<"put" | "buy" | null>(null);
   const [sum, setSum] = useState("");
@@ -158,27 +166,34 @@ function GoalActions({
   return (
     <div className="mt-3 space-y-2 border-t border-border pt-3">
       {!mode && (
-        <div className="flex gap-2">
+        <div className="grid grid-cols-2 gap-2">
           <Button size="sm" className="flex-1" onClick={() => setMode("put")}>
             Отложить
           </Button>
           <Button size="sm" variant="secondary" className="flex-1" onClick={() => setMode("buy")}>
             <Check /> Куплена
           </Button>
-          <Button size="icon" variant="ghost" aria-label="Изменить" onClick={onEdit}>
-            <Pencil />
-          </Button>
-          <Button
-            size="icon"
-            variant="ghost"
-            aria-label="Удалить"
-            onClick={() => {
-              undoable("Цель удалена, деньги остались в накоплениях", deleteGoal(g.id));
-              onDone();
-            }}
-          >
-            <Trash2 />
-          </Button>
+          {onTake && (
+            <Button size="sm" variant="outline" onClick={onTake}>
+              <ArrowDownLeft /> Взять
+            </Button>
+          )}
+          <div className="flex justify-end gap-1">
+            <Button size="icon" variant="ghost" aria-label="Изменить" onClick={onEdit}>
+              <Pencil />
+            </Button>
+            <Button
+              size="icon"
+              variant="ghost"
+              aria-label="Удалить"
+              onClick={() => {
+                undoable("Цель удалена, деньги остались в накоплениях", deleteGoal(g.id));
+                onDone();
+              }}
+            >
+              <Trash2 />
+            </Button>
+          </div>
         </div>
       )}
       {mode === "put" && (

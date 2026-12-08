@@ -41,3 +41,5 @@
 - Extra income uses incomeId/exact legacy names; reserve unpaid 60-day payments first and cap/rebase carry at two norms, so gifts and changed plans cannot inflate today.
 - Chat multi-selection copies clean visible messages in chronological order and deletes only selected indices while sending is disabled, preserving saved chat sync.
 - Use explicit income skips and latest-occurrence reminders; shared calendar edits preserve skips to prevent reactivation.
+
+- Savings uses one withdrawal form for overview and goal actions to keep transactions consistent.
