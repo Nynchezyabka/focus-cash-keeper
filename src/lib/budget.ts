@@ -28,6 +28,7 @@ export interface Goal {
   id: string;
   name: string;
   target: number;
+  icon?: string | undefined;
   color?: string | undefined;
   date?: string | undefined;
   done?: { at: string; price: number; by?: string } | undefined;

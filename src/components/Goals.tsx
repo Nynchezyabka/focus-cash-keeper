@@ -24,6 +24,22 @@ import { MethodToggle } from "./Pickers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
+import { CatIcon } from "@/components/Shell";
+
+const GOAL_ICONS = [
+  { id: "Sparkles", label: "Мечта" },
+  { id: "Plane", label: "Путешествие" },
+  { id: "Palmtree", label: "Отпуск" },
+  { id: "House", label: "Дом" },
+  { id: "Baby", label: "Малыш" },
+  { id: "Heart", label: "Забота" },
+  { id: "Gift", label: "Подарок" },
+  { id: "Car", label: "Машина" },
+  { id: "Laptop", label: "Техника" },
+  { id: "GraduationCap", label: "Учёба" },
+  { id: "PawPrint", label: "Питомец" },
+  { id: "PiggyBank", label: "Запас" },
+] as const;
 
 const num = (v: string) => Number(v.replace(/\s/g, "").replace(",", "."));
 const monthName = (d: string) =>
@@ -75,40 +91,48 @@ export function GoalsSection({ s, onTake }: { s: State; onTake?: (id: string) =>
         return (
           <div
             key={g.id}
-            className="rounded-xl bg-muted p-3 text-sm"
+            className="goal-card rounded-xl p-3 text-sm"
             style={{ "--goal-color": goalColor(g) } as CSSProperties}
           >
-            <button
-              className="w-full text-left"
+            <Button
+              variant="ghost"
+              className="h-auto w-full min-w-0 items-start justify-start whitespace-normal p-0 text-left font-normal hover:bg-transparent"
               onClick={() => setOpen(open === g.id ? null : g.id)}
+              aria-expanded={open === g.id}
             >
-              <p className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                <span className="min-w-0 break-words">
+              <span
+                className="goal-icon grid h-11 w-11 shrink-0 place-items-center rounded-xl"
+                aria-hidden="true"
+              >
+                <CatIcon name={g.icon ?? "Sparkles"} className="size-6" />
+              </span>
+              <span className="block min-w-0 flex-1">
+                <span className="block break-words font-medium">
                   {g.name}
-                  {g.family ? " · семейная" : ""}
+                  {g.family ? " ·\u00a0семейная" : ""}
                 </span>
-                <span className="tabular-nums">
+                <span className="mt-1 block tabular-nums">
                   {rub(got)} из {rub(g.target)}
                 </span>
-              </p>
-              <Progress
-                value={Math.min(100, (got / Math.max(1, g.target)) * 100)}
-                className="goal-progress mt-2 h-1.5"
-              />
-              {g.date && (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  К {monthName(g.date)}
-                  {pm ? ` — по ${rub(pm)} в месяц` : " — успеваете"}
-                </p>
-              )}
-              {g.family && (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {contributions(g.id, mine, fam?.name ?? "")
-                    .map((p) => `${p.me ? "вы" : p.name}: ${rub(p.saved)}`)
-                    .join(" · ")}
-                </p>
-              )}
-            </button>
+                <Progress
+                  value={Math.min(100, (got / Math.max(1, g.target)) * 100)}
+                  className="goal-progress mt-2 h-1.5"
+                />
+                {g.date && (
+                  <span className="mt-1 block text-xs text-muted-foreground">
+                    К {monthName(g.date)}
+                    {pm ? ` — по ${rub(pm)} в месяц` : " — успеваете"}
+                  </span>
+                )}
+                {g.family && (
+                  <span className="mt-1 block text-xs text-muted-foreground">
+                    {contributions(g.id, mine, fam?.name ?? "")
+                      .map((p) => `${p.me ? "вы" : p.name}: ${rub(p.saved)}`)
+                      .join(" · ")}
+                  </span>
+                )}
+              </span>
+            </Button>
             {open === g.id && (
               <GoalActions
                 s={s}
@@ -302,6 +326,7 @@ function GoalEditor({ g, onClose }: { g: Partial<Goal>; onClose: () => void }) {
   const [date, setDate] = useState(g.date ?? "");
   const [family, setFam] = useState(!!g.family);
   const [color, setColor] = useState(g.color);
+  const [icon, setIcon] = useState(g.icon ?? "Sparkles");
   const canFamily = !!getFamily() && !g.id;
   return (
     <div className="space-y-2 rounded-xl bg-muted p-3 text-sm">
@@ -318,6 +343,25 @@ function GoalEditor({ g, onClose }: { g: Partial<Goal>; onClose: () => void }) {
         onChange={(e) => setTarget(e.target.value)}
       />
       <ColorPicker value={color} onChange={setColor} automatic="По умолчанию" />
+      <fieldset>
+        <legend className="mb-2 text-xs text-muted-foreground">Значок</legend>
+        <div className="grid grid-cols-6 gap-1.5">
+          {GOAL_ICONS.map((item) => (
+            <Button
+              key={item.id}
+              size="icon"
+              variant={icon === item.id ? "secondary" : "outline"}
+              className="w-full"
+              aria-label={item.label}
+              title={item.label}
+              aria-pressed={icon === item.id}
+              onClick={() => setIcon(item.id)}
+            >
+              <CatIcon name={item.id} className="size-5" />
+            </Button>
+          ))}
+        </div>
+      </fieldset>
       <label className="block text-xs text-muted-foreground">
         К какому месяцу (необязательно)
         <Input
@@ -347,6 +391,7 @@ function GoalEditor({ g, onClose }: { g: Partial<Goal>; onClose: () => void }) {
               name: name.trim(),
               target: num(target),
               color,
+              icon,
               date: date || undefined,
               family: g.id ? g.family : family,
             } as Goal);

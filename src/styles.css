@@ -262,6 +262,17 @@
   border-color: var(--border);
 }
 
+.goal-card {
+  --goal-surface: color-mix(in oklch, var(--goal-color, var(--primary)) 22%, var(--card));
+  --goal-icon-surface: color-mix(in oklch, var(--goal-color, var(--primary)) 65%, var(--card));
+  background: var(--goal-surface);
+}
+
+.goal-icon {
+  background: var(--goal-icon-surface);
+  color: var(--palette-ink);
+}
+
 .goal-progress > div {
   background: var(--goal-color, var(--primary));
 }
@@ -273,5 +284,7 @@
 }
 .camera-shutter {
   background: #fff;
-  box-shadow: 0 0 0 5px #000, 0 0 0 9px rgb(255 255 255 / 0.35);
+  box-shadow:
+    0 0 0 5px #000,
+    0 0 0 9px rgb(255 255 255 / 0.35);
 }
