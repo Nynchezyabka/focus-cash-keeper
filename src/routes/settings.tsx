@@ -27,12 +27,14 @@ import { getFamily } from "@/lib/family";
 import { AiModels } from "@/components/AiModels";
 import { validSchedule } from "@/lib/loan-schedule";
 import { validDebtFee } from "@/lib/debt-fee";
+import { BackupVault } from "@/components/BackupVault";
+import { exportBackup } from "@/lib/backup";
 
 export const Route = createFileRoute("/settings")({
   head: () =>
     meta(
       "Настройки — Бережный бюджет",
-      "Резервная копия в JSON, свой ключ ИИ для разбора трат. Данные хранятся только на устройстве.",
+      "Зашифрованные автокопии, восстановление по коду и резервный файл. Настройки личного бюджета.",
     ),
   component: () => <Shell title="Настройки">{(s) => <Settings s={s} />}</Shell>,
 });
@@ -46,41 +48,17 @@ function Settings({ s }: { s: State }) {
       <section className="space-y-2 rounded-2xl bg-card p-4 shadow-soft">
         <h2 className="text-base font-medium">Резервная копия</h2>
         <p className="flex items-center gap-2 text-xs text-muted-foreground">
-          <ShieldCheck className="h-4 w-4" /> Всё хранится только на этом устройстве. Ключ ИИ в
-          копию не попадает.
+          <ShieldCheck className="h-4 w-4" /> Бюджет хранится на устройстве. Очистка данных Chrome
+          удаляет локальные копии. Ключ ИИ в файл не попадает.
         </p>
         <p className="text-xs text-muted-foreground">
           {s.lastBackup
             ? `Последняя копия: ${new Date(s.lastBackup).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}.`
             : "Копию ещё не делали."}{" "}
-          Раз в месяц приложение напомнит.
+          Раз в неделю приложение напомнит сохранить файл.
         </p>
         <div className="grid grid-cols-2 gap-2">
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setState((x) => ({ ...x, lastBackup: new Date().toISOString() }));
-              const data = {
-                ...getState(),
-                ai: {
-                  ...getState().ai,
-                  apiKey: "",
-                  advisorApiKey: "",
-                  connections: getState().ai.connections?.map((c) => ({ ...c, apiKey: "" })),
-                },
-              };
-              const url = URL.createObjectURL(
-                new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
-              );
-              const a = document.createElement("a");
-              a.href = url;
-              a.download = `berezhny-budget-${dayKey(new Date())}.json`;
-              document.body.appendChild(a);
-              a.click();
-              a.remove();
-              setTimeout(() => URL.revokeObjectURL(url), 30000);
-            }}
-          >
+          <Button variant="secondary" onClick={exportBackup}>
             <Upload /> Экспорт
           </Button>
           <Button variant="secondary" onClick={() => file.current?.click()}>
@@ -151,6 +129,7 @@ function Settings({ s }: { s: State }) {
           }}
         />
       </section>
+      <BackupVault />
       <Link
         to="/devices"
         className="flex items-center justify-between gap-2 rounded-2xl bg-card p-4 shadow-soft"
@@ -330,7 +309,10 @@ function Settings({ s }: { s: State }) {
           value={s.comfortDaily ?? ""}
           onChange={(e) => {
             const v = e.target.value;
-            setState((x) => ({ ...x, comfortDaily: v === "" ? undefined : Math.max(0, Number(v)) }));
+            setState((x) => ({
+              ...x,
+              comfortDaily: v === "" ? undefined : Math.max(0, Number(v)),
+            }));
           }}
         />
         {avgLifeDaily(s) > 0 && (
@@ -339,7 +321,8 @@ function Settings({ s }: { s: State }) {
             className="text-sm text-primary underline-offset-2 hover:underline"
             onClick={() => setState((x) => ({ ...x, comfortDaily: avgLifeDaily(x) }))}
           >
-            Подставить по&nbsp;тратам за&nbsp;30&nbsp;дней: {avgLifeDaily(s).toLocaleString("ru-RU")}&nbsp;₽
+            Подставить по&nbsp;тратам за&nbsp;30&nbsp;дней:{" "}
+            {avgLifeDaily(s).toLocaleString("ru-RU")}&nbsp;₽
           </button>
         )}
       </section>
@@ -354,9 +337,7 @@ function Settings({ s }: { s: State }) {
           </span>
           <Switch
             checked={!!s.dailyCarry}
-            onCheckedChange={(v) =>
-              setState((x) => ({ ...x, dailyCarry: v, carryLog: undefined }))
-            }
+            onCheckedChange={(v) => setState((x) => ({ ...x, dailyCarry: v, carryLog: undefined }))}
           />
         </label>
       </section>

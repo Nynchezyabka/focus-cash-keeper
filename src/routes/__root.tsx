@@ -17,6 +17,7 @@ import { initPwa, APP_VERSION } from "@/lib/pwa";
 import { guardStorage } from "@/lib/storage-guard";
 import { toast } from "sonner";
 import { startFamilySync } from "@/lib/family";
+import { startBackup } from "@/lib/backup";
 import { startDeviceSync } from "@/lib/device-sync";
 import { initTheme, THEME_BOOT } from "@/lib/theme";
 import { WhatsNew } from "@/components/WhatsNew";
@@ -151,7 +152,10 @@ function RootComponent() {
       .then((restored) => {
         if (restored) toast("Бюджет восстановлен из запасной копии на этом устройстве");
       })
-      .finally(() => startDeviceSync());
+      .finally(() => {
+        startDeviceSync();
+        startBackup();
+      });
   }, []);
 
   return (

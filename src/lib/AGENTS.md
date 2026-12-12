@@ -1,0 +1,1 @@
+- Recovery backups are separate from device sync: encrypt on-device with a 160-bit recovery code, use token-checked RPCs, optimistic revisions and daily snapshots to prevent stale sync from destroying every copy. Never upload AI keys, demo or empty budgets.

@@ -43,6 +43,13 @@
       "when": 1794660893610,
       "tag": "0005_device_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797069840529,
+      "tag": "0006_encrypted_recovery_backups",
+      "breakpoints": true
     }
   ]
 }

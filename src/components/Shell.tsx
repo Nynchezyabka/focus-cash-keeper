@@ -18,6 +18,8 @@ import { APP_VERSION } from "@/lib/pwa";
 import { useFamily } from "@/lib/family";
 import { Button } from "@/components/ui/button";
 
+import { BackupReminder } from "@/components/BackupReminder";
+
 const PLAN_PATHS = ["/calendar", "/payments", "/incomes"];
 
 const NAV = [
@@ -159,20 +161,20 @@ export function Shell({
           {title ? (
             <div className="flex min-w-0 items-center gap-1">
               {!NAV.some((n) => n.to === path) && !PLAN_PATHS.includes(path) && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Назад"
-                    title="Назад"
-                    onClick={() =>
-                      window.history.length > 1 ? window.history.back() : void navigate({ to: "/" })
-                    }
-                    className="-ml-2 h-10 w-10 shrink-0 rounded-full text-muted-foreground [&_svg]:size-5"
-                  >
-                    <ArrowLeft aria-hidden />
-                  </Button>
-                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Назад"
+                  title="Назад"
+                  onClick={() =>
+                    window.history.length > 1 ? window.history.back() : void navigate({ to: "/" })
+                  }
+                  className="-ml-2 h-10 w-10 shrink-0 rounded-full text-muted-foreground [&_svg]:size-5"
+                >
+                  <ArrowLeft aria-hidden />
+                </Button>
+              )}
               {path !== "/help" && (
                 <Link
                   to="/help"
@@ -218,6 +220,7 @@ export function Shell({
           </div>
         </div>
         <main className="flex-1 px-[max(1.25rem,env(safe-area-inset-left))] pb-[calc(7rem+env(safe-area-inset-bottom))] pt-2 lg:pb-12">
+          {s && <BackupReminder s={s} />}
           {s ? children(s) : <div className="py-20 text-center text-muted-foreground">…</div>}
         </main>
         <nav className="fixed inset-x-0 bottom-0 z-20 lg:hidden border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">

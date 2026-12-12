@@ -14,12 +14,68 @@ export type Database = {
   }
   public: {
     Tables: {
+      backup_days: {
+        Row: {
+          blob: string
+          day: string
+          saved_at: string
+          vault_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          blob: string
+          day: string
+          saved_at?: string
+          vault_id: string
+        }
+        Update: {
+          blob?: string
+          day?: string
+          saved_at?: string
+          vault_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "backup_days_vault_id_fkey"
+            columns: ["vault_id"]
+            isOneToOne: false
+            referencedRelation: "backup_vaults"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      backup_vaults: {
+        Row: {
+          blob: string
+          id: string
+          rev: number
+          token_hash: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          blob: string
+          id: string
+          rev?: number
+          token_hash: string
+          updated_at?: string
+        }
+        Update: {
+          blob?: string
+          id?: string
+          rev?: number
+          token_hash?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       device_pairings: {
         Row: {
           blob: string
           code_hash: string
           created_at: string
         }
+        ComputedFields: never
         Insert: {
           blob: string
           code_hash: string
@@ -40,6 +96,7 @@ export type Database = {
           token_hash: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           blob: string
           id: string
@@ -62,6 +119,7 @@ export type Database = {
           created_at: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           code_hash: string
           created_at?: string
@@ -86,6 +144,7 @@ export type Database = {
           txs: Json | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           family_id: string
           goals?: Json | null
@@ -123,6 +182,7 @@ export type Database = {
           at: string
           id: number
         }
+        ComputedFields: never
         Insert: {
           at?: string
           id: number
@@ -143,6 +203,7 @@ export type Database = {
           kind: string
           text: string
         }
+        ComputedFields: never
         Insert: {
           app_version?: string
           author?: string
@@ -169,6 +230,7 @@ export type Database = {
           id: number
           locked_until: string | null
         }
+        ComputedFields: never
         Insert: {
           fails?: number
           id: number
@@ -186,6 +248,7 @@ export type Database = {
           id: number
           key_hash: string
         }
+        ComputedFields: never
         Insert: {
           id: number
           key_hash: string
@@ -210,6 +273,11 @@ export type Database = {
         Returns: undefined
       }
       _fb_check: { Args: { p_key: string }; Returns: string }
+      backup_pull: { Args: { p_id: string; p_token: string }; Returns: Json }
+      backup_push: {
+        Args: { p_blob: string; p_id: string; p_rev: number; p_token: string }
+        Returns: number
+      }
       device_pair_answer: {
         Args: { p_blob: string; p_hash: string }
         Returns: undefined
@@ -251,7 +319,7 @@ export type Database = {
         Args: { p_member: string; p_token: string }
         Returns: undefined
       }
-      family_ping: { Args: never; Returns: Json }
+      family_ping: { Args: Record<PropertyKey, never>; Returns: Json }
       family_pull: {
         Args: { p_member: string; p_token: string }
         Returns: Json
