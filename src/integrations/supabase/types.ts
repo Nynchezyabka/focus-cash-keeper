@@ -259,6 +259,37 @@ export type Database = {
         }
         Relationships: []
       }
+      report_links: {
+        Row: {
+          chat_id: string | null
+          created_at: string
+          last_daily_day: string | null
+          last_sent_at: string | null
+          pair_expires: string | null
+          pair_hash: string | null
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          chat_id?: string | null
+          created_at?: string
+          last_daily_day?: string | null
+          last_sent_at?: string | null
+          pair_expires?: string | null
+          pair_hash?: string | null
+          token_hash: string
+        }
+        Update: {
+          chat_id?: string | null
+          created_at?: string
+          last_daily_day?: string | null
+          last_sent_at?: string | null
+          pair_expires?: string | null
+          pair_hash?: string | null
+          token_hash?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -360,6 +391,10 @@ export type Database = {
         Returns: undefined
       }
       feedback_set_owner: { Args: { p_key: string }; Returns: undefined }
+      report_claim_daily: {
+        Args: { p_day: string; p_hash: string }
+        Returns: string
+      }
     }
     Enums: {
       [_ in never]: never

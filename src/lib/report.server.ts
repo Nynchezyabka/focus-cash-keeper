@@ -7,7 +7,6 @@ import { z } from "zod";
 // Generated types do not yet know this app-owned table; keep the untyped query at this server boundary.
 const db = () => supabaseAdmin as unknown as import("@supabase/supabase-js").SupabaseClient;
 export const reportProductionOrigin = "https://project--5fb51cbe-2616-4f90-a9c1-d88b0de95991.lovable.app";
-const previewOrigin = "https://project--5fb51cbe-2616-4f90-a9c1-d88b0de95991-dev.lovable.app";
 export function webhookSecret() {
   const key = process.env["TELEGRAM_API_KEY"];
   if (!key) throw new Error("telegram-not-configured");
@@ -41,7 +40,8 @@ export async function reportAction(raw: unknown) {
   if (data.action === "pair") {
     const bot = await telegram("getMe") as { username?: string };
     if (!bot.username) throw new Error("telegram-not-configured");
-    const origin = import.meta.env.DEV ? previewOrigin : reportProductionOrigin;
+    // One bot has one webhook. Preview must never replace the published recipient endpoint.
+    const origin = reportProductionOrigin;
     await telegram("setWebhook", { url: origin + "/api/public/telegram/reports", secret_token: webhookSecret(), allowed_updates: ["message"], drop_pending_updates: false });
     await client.from("report_links").delete().is("chat_id", null).lt("pair_expires", new Date().toISOString());
     const { count, error: countError } = await client.from("report_links").select("token_hash", { count: "exact", head: true });
@@ -96,7 +96,7 @@ export async function handleReportUpdate(raw: unknown) {
     if (error) throw new Error("report-storage-unavailable");
     return;
   }
-  const match = message.text?.match(/^\/start(?:@\w+)? r_([a-f0-9]{64})$/);
+  const match = message.text?.match(/^\/start(?:@\w+)? r_([a-f0-9]{48})$/);
   if (!match?.[1]) return;
   const { error } = await client.from("report_links").update({ chat_id: String(message.chat.id), pair_hash: null, pair_expires: null })
     .eq("pair_hash", await reportHash(match[1])).is("chat_id", null).gt("pair_expires", new Date().toISOString());

@@ -9,7 +9,7 @@ export const reportSchema = z.object({
 });
 const token = z.string().regex(/^[a-f0-9]{64}$/);
 export const reportRequest = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("pair"), token, pairToken: token }),
+  z.object({ action: z.literal("pair"), token, pairToken: z.string().regex(/^[a-f0-9]{48}$/) }),
   z.object({ action: z.literal("status"), token }),
   z.object({ action: z.literal("disconnect"), token }),
   z.object({ action: z.literal("send"), token, daily: z.boolean(), day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), report: reportSchema }),

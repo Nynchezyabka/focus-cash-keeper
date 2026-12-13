@@ -18,6 +18,7 @@ import { guardStorage } from "@/lib/storage-guard";
 import { toast } from "sonner";
 import { startFamilySync } from "@/lib/family";
 import { startBackup } from "@/lib/backup";
+import { startReports } from "@/lib/report-delivery";
 import { startDeviceSync } from "@/lib/device-sync";
 import { initTheme, THEME_BOOT } from "@/lib/theme";
 import { WhatsNew } from "@/components/WhatsNew";
@@ -155,6 +156,7 @@ function RootComponent() {
       .finally(() => {
         startDeviceSync();
         startBackup();
+        startReports();
       });
   }, []);
 

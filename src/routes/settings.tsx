@@ -29,6 +29,7 @@ import { validSchedule } from "@/lib/loan-schedule";
 import { validDebtFee } from "@/lib/debt-fee";
 import { BackupVault } from "@/components/BackupVault";
 import { exportBackup } from "@/lib/backup";
+import { BalanceReports } from "@/components/BalanceReports";
 
 export const Route = createFileRoute("/settings")({
   head: () =>
@@ -130,6 +131,7 @@ function Settings({ s }: { s: State }) {
         />
       </section>
       <BackupVault />
+      <BalanceReports s={s} />
       <Link
         to="/devices"
         className="flex items-center justify-between gap-2 rounded-2xl bg-card p-4 shadow-soft"
