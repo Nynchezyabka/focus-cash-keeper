@@ -23,6 +23,8 @@ export interface Snapshot {
   day: string; // day the numbers were computed
   freeToday: number;
   dailyNorm: number;
+  baseNorm?: number;
+  setAside?: number;
   nextDate: string; // YYYY-MM-DD of this person's next income
   total: number; // card + cash
   reserve: number;
@@ -55,6 +57,8 @@ export function snapshotOf(s: State, now = new Date()): Snapshot {
     day: dayKey(now),
     freeToday: Math.round(c.freeToday),
     dailyNorm: Math.round(c.dailyNorm),
+    baseNorm: c.baseNorm,
+    setAside: c.setAside,
     nextDate: dayKey(c.next.date),
     total: Math.round(c.total),
     reserve: Math.round(c.reserve),
@@ -100,7 +104,11 @@ export function familyTotals(members: Pick<Member, "snapshot">[], now = new Date
   return {
     today: sum((s) => (s.day === tk ? s.freeToday : s.dailyNorm)),
     nearestDays: nearest,
-    untilIncome: norm * nearest,
+    untilIncome: sum((s) => Math.min(
+      Math.max(0, s.total - (s.setAside ?? s.reserve)),
+      Math.max(0, s.day === tk ? s.freeToday : (s.baseNorm ?? s.dailyNorm)) +
+        Math.max(0, s.baseNorm ?? s.dailyNorm) * Math.max(0, nearest - 1),
+    )),
     total: sum((s) => s.total),
     reserve: sum((s) => s.reserve),
     cushion: sum((s) => s.cushion),

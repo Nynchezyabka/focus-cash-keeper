@@ -30,8 +30,8 @@ const base = (): State => ({
 });
 
 describe("family totals", () => {
-  const a = snap({ freeToday: 500, dailyNorm: 500, nextDate: "2026-10-26" }); // 10 days
-  const b = snap({ freeToday: 1000, dailyNorm: 1000, nextDate: "2026-10-23" }); // 7 days
+  const a = snap({ freeToday: 500, dailyNorm: 500, total: 5000, nextDate: "2026-10-26" }); // 10 days
+  const b = snap({ freeToday: 1000, dailyNorm: 1000, total: 10000, nextDate: "2026-10-23" }); // 7 days
 
   it("500×10 and 1000×7 give 1 500 today and 10 500 until the nearest income", () => {
     const t = familyTotals([{ snapshot: a }, { snapshot: b }], NOW);
@@ -47,6 +47,13 @@ describe("family totals", () => {
 
   it("a member without data does not break the totals", () => {
     expect(familyTotals([{ snapshot: a }, { snapshot: null }], NOW).today).toBe(500);
+  });
+
+  it("a one-day carry is never repeated across the family interval or allowed above live free money", () => {
+    const c = snap({ total: 42745, reserve: 450, setAside: 450, dailyNorm: 1999, baseNorm: 919, freeToday: 1999, nextDate: "2026-12-02" });
+    const total = familyTotals([{ snapshot: c }], NOW).untilIncome;
+    expect(total).toBeLessThanOrEqual(42295);
+    expect(total).toBeLessThan(1999 * 47);
   });
 
   it("savings of both are summed", () => {

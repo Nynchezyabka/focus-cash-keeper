@@ -22,9 +22,10 @@ import { debtFeeAt } from "@/lib/debt-fee";
 
 const d = (x: Date) => x.toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
 
-/** The one «free until income» number: daily amount × days minus what was already spent today. */
-export function freeUntilIncome(c: { dailyNorm: number; days: number; spentToday: number }) {
-  return Math.max(0, c.dailyNorm * c.days - c.spentToday);
+/** Real money left outside reserves. Today's carry is not repeated on future days;
+ * the live balance already includes today's spending. */
+export function freeUntilIncome(c: { total: number; setAside: number }) {
+  return Math.max(0, c.total - c.setAside);
 }
 export interface PurchaseEval {
   price: number;

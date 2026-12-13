@@ -10,8 +10,9 @@ describe("advisor question detection", () => {
     expect(moneyIn("можно ли купить пылесос за 35 000 ₽")).toBe(35000);
     expect(moneyIn("потяну 5к?")).toBe(5000);
   });
-  it("free until income subtracts today's spending", () => {
-    expect(freeUntilIncome({ dailyNorm: 1000, days: 5, spentToday: 300 })).toBe(4700);
+  it("free until income uses the live balance outside reserves, without subtracting today's spending twice", () => {
+    expect(freeUntilIncome({ total: 42745, setAside: 450 })).toBe(42295);
+    expect(freeUntilIncome({ total: 300, setAside: 450 })).toBe(0);
   });
   it("own transfers are not spending", () => {
     expect(isOwnTransfer("Перевод между своими счетами")).toBe(true);

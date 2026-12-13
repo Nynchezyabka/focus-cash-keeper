@@ -1,1 +1,4 @@
 - Recovery backups are separate from device sync: encrypt on-device with a 160-bit recovery code, use token-checked RPCs, optimistic revisions and daily snapshots to prevent stale sync from destroying every copy. Never upload AI keys, demo or empty budgets.
+- Balance availability is live card+cash minus all setAside; never multiply a carried one-day norm across an interval or subtract today's spending again.
+- Telegram reports use a server-held connector and separate expiring pairing / sending capabilities; a private Telegram /start binds one recipient immutably, /stop revokes it. Store only capability hashes and delivery metadata, never report text or budget. Keep local-only budgeting usable without the report server.
+- Report forecasts use recorded full calendar days, ordinary expenses plus planned payments once, without new income or savings; show net balance change separately from expense rate.
