@@ -10,6 +10,8 @@ export interface BalanceReport {
   balance: number;
   setAside: number;
   free: number;
+  /** «Сегодня свободно» from the main screen; negative when today went over the daily amount. */
+  today: number;
   savings: number | null;
   rates: { window: number; days: number; expense: number | null; net: number | null }[];
   nextDate: string | null;
@@ -87,6 +89,7 @@ export function makeBalanceReport(
     balance: c.total,
     setAside: c.setAside,
     free: freeUntilIncome(c),
+    today: c.freeToday,
     savings: includeSavings ? s.cushion : null,
     rates,
     nextDate,
@@ -99,59 +102,124 @@ export function makeBalanceReport(
       .slice(0, 3),
   };
 }
-export function reportText(r: BalanceReport) {
-  const lines = [
-    "Сводка баланса",
-    new Date(r.at).toLocaleString("ru-RU", {
-      day: "numeric",
-      month: "long",
-      hour: "2-digit",
-      minute: "2-digit",
-    }),
-    `На карте и наличными: ${rub(r.balance)}`,
-    `Всё отложенное: ${rub(r.setAside)}`,
-    `На жизнь до дохода: ${rub(r.free)}`,
+export const SECTIONS = [
+  ["balance", "Остаток"],
+  ["setAside", "Отложенное"],
+  ["free", "Свободно"],
+  ["rate", "Темп трат"],
+  ["forecast", "Прогноз"],
+  ["payments", "Ближайшие платежи"],
+  ["savings", "Накопления"],
+] as const;
+export type Section = (typeof SECTIONS)[number][0];
+export type Sections = Record<Section, boolean>;
+export const DEFAULT_SECTIONS: Sections = {
+  balance: true,
+  setAside: true,
+  free: true,
+  rate: true,
+  forecast: true,
+  payments: true,
+  savings: false,
+};
+export const resolveSections = (chosen?: Partial<Sections>): Sections => ({
+  ...DEFAULT_SECTIONS,
+  ...chosen,
+});
+const esc = (text: string) =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const signed = (n: number) => `${n >= 0 ? "+" : "−"}${rub(Math.abs(n))}`;
+function bar(part: number, whole: number) {
+  const filled = whole > 0 ? Math.max(0, Math.min(10, Math.round((part / whole) * 10))) : 0;
+  return "▰".repeat(filled) + "▱".repeat(10 - filled);
+}
+/** One Telegram message: only <b>/<i> tags, so the same text stays readable with the tags removed. */
+export function reportHtml(r: BalanceReport, chosen?: Partial<Sections>) {
+  const on = resolveSections(chosen);
+  const blocks: string[][] = [
+    [
+      "🌿 <b>Сводка баланса</b>",
+      new Date(r.at).toLocaleString("ru-RU", {
+        day: "numeric",
+        month: "long",
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+    ],
   ];
-  if (r.savings !== null) lines.push(`Накопления отдельно: ${rub(r.savings)}`);
-  for (const rate of r.rates) {
-    lines.push(
-      rate.expense === null
-        ? `Темп за ${rate.window} дней: недостаточно записей`
-        : `Повседневные траты за ${rate.days} дн.: ${rub(rate.expense)}/день`,
-    );
-    if (rate.net !== null)
+  if (on.free) {
+    const lines = [
+      r.today >= 0
+        ? `💚 <b>Свободно сегодня: ${rub(r.today)}</b>`
+        : `💚 <b>Свободно сегодня: 0 ₽</b> (сверх дневной суммы ${rub(-r.today)})`,
+      `На жизнь до дохода: ${rub(r.free)}`,
+    ];
+    if (r.balance > 0)
       lines.push(
-        `Изменение баланса за ${rate.days} дн.: ${rate.net >= 0 ? "+" : "−"}${rub(Math.abs(rate.net))}/день (с поступлениями и всеми движениями)`,
+        `${bar(r.free, r.balance)} ${Math.round((Math.min(r.free, r.balance) / r.balance) * 100)}% остатка свободно`,
       );
+    blocks.push(lines);
   }
-  lines.push(
-    r.nextDate
-      ? `В плане доход ${dateText(r.nextDate)}: ${rub(r.nextAmount ?? 0)} (ожидаемый, ещё не получен)`
-      : "Ближайший доход не задан — условный срок приложения не является выплатой.",
-  );
-  lines.push(
-    r.zeroDate
-      ? `Без новых поступлений и при темпе за 14 дней деньги закончатся примерно ${dateText(r.zeroDate)}.`
-      : r.rates[1]?.expense == null
-        ? "Прогноз окончания денег пока недоступен."
-        : "В сценарии без поступлений за ближайшие 60 дней остаток не исчерпан.",
-  );
-  if (r.enough !== null)
-    lines.push(
-      r.enough
-        ? "При этом темпе остатка достаточно до планового дохода."
-        : "При этом темпе остаток исчерпается до планового дохода.",
-    );
-  if (r.payments.length)
-    lines.push(
-      "Ближайшие неоплаченные платежи:",
-      ...r.payments.map((p) => `${dateText(p.date)} · ${p.name} · ${rub(p.amount)}`),
-    );
-  lines.push(
-    "Оценка по записанным операциям, а не данным банка. Дни без записей считаются без трат; пропуски и новые покупки меняют прогноз. Накопления не расходуются в сценарии. Плановые платежи учтены отдельно от повседневного темпа.",
-  );
-  return lines
-    .join("\n")
-    .replace(/(^|[ \n])((?:в|на|с|к|из|по|о|у|не|но|а|и|же|ли)) /g, "$1$2\u00a0")
+  const money: string[] = [];
+  if (on.balance) money.push(`💳 На карте и наличными: ${rub(r.balance)}`);
+  if (on.setAside) money.push(`🔒 Всё отложенное: ${rub(r.setAside)}`);
+  if (on.savings && r.savings !== null) money.push(`🏦 Накопления отдельно: ${rub(r.savings)}`);
+  if (money.length) blocks.push(money);
+  if (on.rate)
+    blocks.push([
+      "📉 <b>Темп трат</b>",
+      ...r.rates.map((rate) =>
+        rate.expense === null
+          ? `за ${rate.window} дней: недостаточно записей`
+          : `за ${rate.days} дн.: ${rub(rate.expense)}/день` +
+            (rate.net === null ? "" : `, баланс ${signed(rate.net)}/день`),
+      ),
+    ]);
+  if (on.forecast) {
+    const lines = [
+      "🔮 <b>Прогноз</b>",
+      r.nextDate
+        ? `Доход в плане ${dateText(r.nextDate)}: ${rub(r.nextAmount ?? 0)} (ожидаемый, ещё не получен)`
+        : "Ближайший доход не задан.",
+      r.zeroDate
+        ? `Без новых поступлений при темпе за 14 дней деньги закончатся примерно ${dateText(r.zeroDate)}.`
+        : r.rates[1]?.expense == null
+          ? "Прогноз окончания денег пока недоступен."
+          : "Без поступлений за ближайшие 60 дней остаток не исчерпан.",
+    ];
+    if (r.enough !== null)
+      lines.push(
+        r.enough
+          ? "При этом темпе остатка достаточно до планового дохода."
+          : "При этом темпе остаток исчерпается до планового дохода.",
+      );
+    blocks.push(lines);
+  }
+  if (on.payments && r.payments.length)
+    blocks.push([
+      "🗓 <b>Ближайшие платежи</b>",
+      ...r.payments.map(
+        (p) => `• ${dateText(p.date)} · ${esc(p.name.slice(0, 60))} · ${rub(p.amount)}`,
+      ),
+    ]);
+  if (on.rate || on.forecast)
+    blocks.push([
+      "<i>Оценка по записям в приложении, а не по данным банка. Дни без записей считаются днями без трат; накопления в прогнозе не расходуются.</i>",
+    ]);
+  return blocks
+    .map((lines) => lines.join("\n"))
+    .join("\n\n")
+    .replace(/(^|[ \n])((?:в|на|с|к|из|по|о|у|не|но|а|и|же|ли|за|до)) /g, "$1$2\u00a0")
     .replace(/₽\/день/g, "₽\u00a0/день");
 }
+/** The same report without formatting: preview, copying, sharing and the fallback for Telegram. */
+export function reportText(r: BalanceReport, chosen?: Partial<Sections>) {
+  return reportHtml(r, chosen)
+    .replace(/<\/?[bi]>/g, "")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+/** Opens Telegram with the text ready; the person picks the chat. No bot, token or server. */
+export const shareLink = (text: string, appUrl: string) =>
+  `https://t.me/share/url?url=${encodeURIComponent(appUrl)}&text=${encodeURIComponent(text)}`;

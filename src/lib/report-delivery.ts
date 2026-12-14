@@ -1,15 +1,19 @@
 import { dayKey, getState } from "@/lib/budget";
-import { makeBalanceReport, type BalanceReport } from "@/lib/report";
-import { ownServer } from "@/lib/server";
-import { REPORT_SERVICE_ORIGIN } from "@/lib/report-config";
+import { makeBalanceReport, reportHtml, reportText, resolveSections, type Sections } from "@/lib/report";
+import { TgError, botInfo, findChats, sendMessage, type Bot, type Chat } from "@/lib/telegram";
 
-const KEY = "berezhny-reports-v1";
+// Its own key, outside the budget: the bot token never reaches export, device sync, the vault or family data.
+const KEY = "berezhny-reports-v2";
+const LEGACY = "berezhny-reports-v1";
+export interface Recipient extends Chat {
+  on: boolean;
+}
 export interface ReportSettings {
   token?: string;
-  url?: string;
-  linked?: boolean;
+  bot?: Bot;
+  chats?: Recipient[];
   automatic?: boolean;
-  savings?: boolean;
+  sections?: Partial<Sections>;
   lastSent?: string;
   lastDay?: string;
   attemptedDay?: string;
@@ -21,7 +25,13 @@ const EMPTY: ReportSettings = {};
 export function reportSettings() {
   if (cached) return cached;
   try {
-    cached = JSON.parse(localStorage.getItem(KEY) ?? "{}") as ReportSettings;
+    const saved = localStorage.getItem(KEY);
+    if (saved) cached = JSON.parse(saved) as ReportSettings;
+    else {
+      // The earlier version kept only one choice worth carrying over: whether savings are shown.
+      const old = JSON.parse(localStorage.getItem(LEGACY) ?? "{}") as { savings?: boolean };
+      cached = old.savings ? { sections: { savings: true } } : {};
+    }
   } catch {
     cached = {};
   }
@@ -39,101 +49,74 @@ export function storeReportSettings(value: ReportSettings) {
   cached = value;
   listeners.forEach((f) => f());
 }
-function randomToken(bytes: number) {
-  return Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (x) =>
-    x.toString(16).padStart(2, "0"),
-  ).join("");
-}
-export interface ReportResponse {
-  ok: boolean;
-  linked?: boolean;
-  url?: string;
-  duplicate?: boolean;
-  lastSent?: string | null;
-  error?: string;
-}
-function endpoint() {
-  // Static hosting stays usable: only optional report delivery goes to the author's report service.
-  // Never send a budget to that service after the person detached to their own database.
-  if (ownServer()) throw new Error("report-own-server");
-  const origin = import.meta.env.DEV ? location.origin : REPORT_SERVICE_ORIGIN;
-  return origin + "/api/public/reports";
-}
-export async function reportCall(body: object): Promise<ReportResponse> {
-  const response = await fetch(endpoint(), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(25000),
-  });
-  const data = (await response.json()) as ReportResponse;
-  if (!response.ok || !data.ok) throw new Error(data.error ?? "report-failed");
-  return data;
-}
+const TEXTS: Record<string, string> = {
+  "tg-token":
+    "Telegram не узнал токен. Скопируйте его в @BotFather заново и вставьте целиком, без пробелов.",
+  "tg-blocked":
+    "Получатель остановил или заблокировал бота. Ему нужно открыть бота в Telegram и нажать «Запустить».",
+  "tg-no-start":
+    "Получатель ещё не написал боту. Ему нужно открыть бота и отправить /start, после этого повторите.",
+  "tg-offline": "Нет интернета, сводка не отправлена. Повторите, когда связь появится.",
+  "tg-busy": "Telegram просит подождать. Повторите через минуту.",
+  "tg-unavailable": "Telegram сейчас не отвечает. Повторите позже или скопируйте сводку.",
+  "tg-rejected": "Telegram не принял сообщение. Повторите позже или скопируйте сводку.",
+  "report-no-bot": "Бот не подключён. Вставьте токен из @BotFather.",
+  "report-no-recipients": "Отметьте хотя бы одного получателя.",
+};
 export function reportError(e: unknown) {
-  const message = e instanceof Error ? e.message : String(e);
-  const known: Record<string, string> = {
-    "telegram-not-configured":
-      "Бот ещё не подключён к этому приложению. Автору нужно завершить подключение Telegram и опубликовать обновление.",
-    "telegram-busy": "Telegram просит подождать. Повторите отправку позже вручную.",
-    "telegram-blocked":
-      "Получатель заблокировал бота. Разблокируйте его в Telegram и попробуйте снова.",
-    "telegram-rejected":
-      "Telegram не принял сообщение. Проверьте подключение получателя и попробуйте позже.",
-    "report-not-linked": "Получатель не подключён или отправил /stop. Подключите Telegram заново.",
-    "report-own-server":
-      "Отправка через авторский сервер отключена: вы выбрали собственное хранилище. Сводку можно скопировать.",
-    "report-storage-full": "Сервис подключений заполнен. Сводку пока можно скопировать.",
-    "report-storage-unavailable":
-      "Сервис отправки недоступен. Сводку можно скопировать и отправить самостоятельно.",
-  };
+  const code = e instanceof Error ? e.message : "";
   return (
-    known[message] ??
+    TEXTS[code] ??
     "Не удалось подтвердить отправку. Проверьте Telegram перед повтором: сообщение могло уже прийти. Автоповтор остановлен."
   );
 }
-export async function pairReports() {
-  const token = randomToken(32),
-    pairToken = randomToken(24);
-  const result = await reportCall({ action: "pair", token, pairToken });
+export async function connectBot(input: string) {
+  const token = input.trim();
+  const bot = await botInfo(token);
+  const { sections } = reportSettings();
+  storeReportSettings({ ...(sections ? { sections } : {}), token, bot, chats: [] });
+}
+/** Adds people who wrote to the bot; choices already made stay. Returns how many chats Telegram showed. */
+export async function loadChats() {
+  const settings = reportSettings();
+  if (!settings.token) throw new Error("report-no-bot");
+  const found = await findChats(settings.token);
+  const current = reportSettings();
+  if (current.token !== settings.token) return 0;
+  const known = current.chats ?? [];
   storeReportSettings({
-    ...reportSettings(),
-    token,
-    url: result.url ?? "",
-    linked: false,
-    automatic: false,
+    ...current,
+    chats: [
+      ...known.map((c) => ({ ...c, name: found.find((f) => f.id === c.id)?.name ?? c.name })),
+      ...found.filter((f) => !known.some((c) => c.id === f.id)).map((f) => ({ ...f, on: false })),
+    ],
     error: "",
   });
+  return found.length;
 }
-export async function checkReportLink() {
+export function chooseRecipient(id: number, on: boolean) {
   const settings = reportSettings();
-  if (!settings.token) return false;
-  const result = await reportCall({ action: "status", token: settings.token });
   storeReportSettings({
     ...settings,
-    linked: !!result.linked,
-    ...(result.lastSent ? { lastSent: result.lastSent } : {}),
-    error: "",
+    chats: (settings.chats ?? []).map((c) => (c.id === id ? { ...c, on } : c)),
   });
-  return !!result.linked;
 }
-export async function disconnectReports() {
-  const settings = reportSettings();
-  if (settings.token) await reportCall({ action: "disconnect", token: settings.token });
-  storeReportSettings({ savings: !!settings.savings });
+/** Local only: the token and recipients leave this device's storage; the display choices stay. */
+export function disconnectBot() {
+  const { sections } = reportSettings();
+  storeReportSettings(sections ? { sections } : {});
 }
 let sending = false;
-/** Successful daily sends are claimed on the server as well as locally. No endless retries. */
-export async function sendReport(daily = false, report?: BalanceReport) {
+/** Daily sends happen once: a day is marked before sending, so an unclear failure is never retried silently. */
+export async function sendReport(daily = false) {
   if (sending) return false;
   const settings = reportSettings();
   const today = dayKey(new Date());
-  if (!settings.token || !settings.linked) throw new Error("report-not-linked");
-  if (
-    daily &&
-    (!settings.automatic || settings.lastDay === today || settings.attemptedDay === today)
-  )
-    return false;
+  const targets = (settings.chats ?? []).filter((c) => c.on);
+  if (daily) {
+    if (!settings.automatic || !settings.token || !targets.length) return false;
+    if (settings.lastDay === today || settings.attemptedDay === today) return false;
+  }
   const state = getState();
   if (
     state.demo ||
@@ -144,31 +127,40 @@ export async function sendReport(daily = false, report?: BalanceReport) {
       !state.obligations.length)
   )
     return false;
+  if (!settings.token) throw new Error("report-no-bot");
+  if (!targets.length) throw new Error("report-no-recipients");
+  if (typeof navigator !== "undefined" && navigator.onLine === false)
+    throw new TgError("tg-offline");
+  const { token } = settings;
+  const sections = resolveSections(settings.sections);
+  const report = makeBalanceReport(state, new Date(), sections.savings);
+  const html = reportHtml(report, sections),
+    plain = reportText(report, sections);
   sending = true;
   try {
-    // A manual timeout must not be followed by an automatic retry either.
     storeReportSettings({ ...settings, attemptedDay: today });
-    const result = await reportCall({
-      action: "send",
-      token: settings.token,
-      daily,
-      day: today,
-      report: report ?? makeBalanceReport(state, new Date(), !!settings.savings),
+    const failed: { name: string; error: unknown }[] = [];
+    for (const chat of targets) {
+      try {
+        await sendMessage(token, chat.id, html, plain, location.origin);
+      } catch (error) {
+        failed.push({ name: chat.name, error });
+      }
+    }
+    const current = reportSettings();
+    if (current.token !== token) return false;
+    const first = failed[0];
+    if (first && failed.length === targets.length) {
+      storeReportSettings({ ...current, error: reportError(first.error) });
+      throw first.error;
+    }
+    storeReportSettings({
+      ...current,
+      lastDay: today,
+      lastSent: new Date().toISOString(),
+      error: failed.map((f) => `${f.name}: ${reportError(f.error)}`).join(" "),
     });
-    const current = reportSettings();
-    if (current.token === settings.token)
-      storeReportSettings({
-        ...current,
-        lastDay: today,
-        ...(result.lastSent ? { lastSent: result.lastSent } : {}),
-        error: "",
-      });
-    return !result.duplicate;
-  } catch (e) {
-    const current = reportSettings();
-    if (current.token === settings.token)
-      storeReportSettings({ ...current, error: reportError(e) });
-    throw e;
+    return true;
   } finally {
     sending = false;
   }
@@ -177,6 +169,11 @@ let started = false;
 export function startReports() {
   if (started) return;
   started = true;
+  try {
+    localStorage.removeItem(LEGACY);
+  } catch {
+    // Storage may be unavailable; reports then simply stay off.
+  }
   const run = () => {
     if (!document.hidden && navigator.onLine && reportSettings().automatic)
       void sendReport(true).catch(() => {});
@@ -184,6 +181,7 @@ export function startReports() {
   window.addEventListener("focus", run);
   window.addEventListener("online", run);
   document.addEventListener("visibilitychange", run);
+  // Catches midnight in an app left open; it never contacts Telegram unless a daily report is due.
   setInterval(run, 60000);
   run();
 }

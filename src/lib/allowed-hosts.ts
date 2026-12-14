@@ -1,4 +1,3 @@
-import { REPORT_SERVICE_HOST } from "./report-config";
 // One list of addresses the app may talk to. Used by the CSP (src/routes/__root.tsx) and by the
 // «своё подключение» form, so a blocked address is explained before saving instead of failing later.
 export const AI_HOSTS = [
@@ -11,7 +10,7 @@ export const AI_HOSTS = [
   "api.deepseek.com",
   "claude-n-codex.com:8443",
 ] as const;
-export const OTHER_HOSTS = ["*.supabase.co", "www.cbr-xml-daily.ru", REPORT_SERVICE_HOST] as const;
+export const OTHER_HOSTS = ["*.supabase.co", "www.cbr-xml-daily.ru", "api.telegram.org"] as const;
 
 export const CONNECT_SRC = [
   "'self'",

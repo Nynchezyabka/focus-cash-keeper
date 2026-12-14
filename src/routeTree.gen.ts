@@ -21,8 +21,6 @@ import { Route as HelpRouteImport } from './routes/help'
 import { Route as IncomesRouteImport } from './routes/incomes'
 import { Route as PaymentsRouteImport } from './routes/payments'
 import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as ApiPublicReportsRouteImport } from './routes/api/public/reports'
-import { Route as ApiPublicTelegramReportsRouteImport } from './routes/api/public/telegram/reports'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -84,17 +82,6 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiPublicReportsRoute = ApiPublicReportsRouteImport.update({
-  id: '/api/public/reports',
-  path: '/api/public/reports',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiPublicTelegramReportsRoute =
-  ApiPublicTelegramReportsRouteImport.update({
-    id: '/api/public/telegram/reports',
-    path: '/api/public/telegram/reports',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -109,8 +96,6 @@ export interface FileRoutesByFullPath {
   '/incomes': typeof IncomesRoute
   '/payments': typeof PaymentsRoute
   '/settings': typeof SettingsRoute
-  '/api/public/reports': typeof ApiPublicReportsRoute
-  '/api/public/telegram/reports': typeof ApiPublicTelegramReportsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -125,8 +110,6 @@ export interface FileRoutesByTo {
   '/incomes': typeof IncomesRoute
   '/payments': typeof PaymentsRoute
   '/settings': typeof SettingsRoute
-  '/api/public/reports': typeof ApiPublicReportsRoute
-  '/api/public/telegram/reports': typeof ApiPublicTelegramReportsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -142,8 +125,6 @@ export interface FileRoutesById {
   '/incomes': typeof IncomesRoute
   '/payments': typeof PaymentsRoute
   '/settings': typeof SettingsRoute
-  '/api/public/reports': typeof ApiPublicReportsRoute
-  '/api/public/telegram/reports': typeof ApiPublicTelegramReportsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -160,8 +141,6 @@ export interface FileRouteTypes {
     | '/incomes'
     | '/payments'
     | '/settings'
-    | '/api/public/reports'
-    | '/api/public/telegram/reports'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -176,8 +155,6 @@ export interface FileRouteTypes {
     | '/incomes'
     | '/payments'
     | '/settings'
-    | '/api/public/reports'
-    | '/api/public/telegram/reports'
   id:
     | '__root__'
     | '/'
@@ -192,8 +169,6 @@ export interface FileRouteTypes {
     | '/incomes'
     | '/payments'
     | '/settings'
-    | '/api/public/reports'
-    | '/api/public/telegram/reports'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -209,8 +184,6 @@ export interface RootRouteChildren {
   IncomesRoute: typeof IncomesRoute
   PaymentsRoute: typeof PaymentsRoute
   SettingsRoute: typeof SettingsRoute
-  ApiPublicReportsRoute: typeof ApiPublicReportsRoute
-  ApiPublicTelegramReportsRoute: typeof ApiPublicTelegramReportsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -299,20 +272,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/reports': {
-      id: '/api/public/reports'
-      path: '/api/public/reports'
-      fullPath: '/api/public/reports'
-      preLoaderRoute: typeof ApiPublicReportsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/public/telegram/reports': {
-      id: '/api/public/telegram/reports'
-      path: '/api/public/telegram/reports'
-      fullPath: '/api/public/telegram/reports'
-      preLoaderRoute: typeof ApiPublicTelegramReportsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
@@ -329,8 +288,6 @@ const rootRouteChildren: RootRouteChildren = {
   IncomesRoute: IncomesRoute,
   PaymentsRoute: PaymentsRoute,
   SettingsRoute: SettingsRoute,
-  ApiPublicReportsRoute: ApiPublicReportsRoute,
-  ApiPublicTelegramReportsRoute: ApiPublicTelegramReportsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
