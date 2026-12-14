@@ -100,7 +100,6 @@ export function familyTotals(members: Pick<Member, "snapshot">[], now = new Date
   const nearest = known.length ? Math.min(...known.map(daysTo)) : 0;
   const tk = dayKey(today);
   const sum = (f: (s: Snapshot) => number) => known.reduce((a, s) => a + f(s), 0);
-  const norm = sum((s) => s.dailyNorm);
   return {
     today: sum((s) => (s.day === tk ? s.freeToday : s.dailyNorm)),
     nearestDays: nearest,
