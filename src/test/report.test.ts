@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { calc, type State, type Tx } from "@/lib/budget";
 import { freeUntilIncome, evaluatePurchase } from "@/lib/advisor-calc";
 import { makeBalanceReport, reportText, spendingRate } from "@/lib/report";
-import { reportRequest } from "@/lib/report-schema";
+
 const now = new Date(2026, 11, 12);
 const state = (p: Partial<State> = {}): State => ({
   version: 1,
@@ -84,7 +84,7 @@ describe("recorded rates and conservative forecast", () => {
     expect(r.zeroDate).toBeNull();
     expect(r.enough).toBeNull();
     expect(reportText(r)).toContain("недостаточно записей");
-    expect(reportText(r)).toContain("Ближайший доход не задан");
+    expect(reportText(r).replace(/\u00a0/g, " ")).toContain("Ближайший доход не задан");
   });
   it("planned payment is deducted once, savings and the future 280000 do not rescue a no-income scenario", () => {
     const s = state({
@@ -107,22 +107,38 @@ describe("recorded rates and conservative forecast", () => {
       spendingRate(state({ createdAt: "2026-12-10T10:00:00", txs: [tx()] }), 14, now).expense,
     ).toBe(700);
   });
-  it("excessive arbitrary report fields are stripped and a Telegram start code fits the 64-character limit", () => {
-    const r = makeBalanceReport(state(), now);
-    const data = reportRequest.parse({
-      action: "send",
-      token: "a".repeat(64),
-      daily: false,
-      day: "2026-12-12",
-      report: { ...r, ai: { apiKey: "private" }, chat: "private" },
-      chat_id: "stranger",
-    });
-    expect(JSON.stringify(data)).not.toContain("private");
-    expect(JSON.stringify(data)).not.toContain("stranger");
-    expect(
-      reportRequest.safeParse({ action: "pair", token: "a".repeat(64), pairToken: "b".repeat(48) })
-        .success,
-    ).toBe(true);
-    expect(("r_" + "b".repeat(48)).length).toBeLessThanOrEqual(64);
+});
+
+describe("report section choices and formatting", () => {
+  it("keeps today's daily amount distinct from the entire free balance and defaults savings off", async () => {
+    const { reportHtml } = await import("@/lib/report");
+    const s = state();
+    const r = makeBalanceReport(s, now);
+    expect(r.today).toBe(calc(s, now).freeToday);
+    expect(r.free).toBe(freeUntilIncome(calc(s, now)));
+    expect(reportHtml(r)).toContain("<b>Свободно сегодня:");
+    expect(reportText(r)).not.toContain("Накопления отдельно");
+  });
+  it("each disabled section is absent from plain text and formatting, while other sections stay", async () => {
+    const { reportHtml, SECTIONS } = await import("@/lib/report");
+    const r = makeBalanceReport(state({ obligations: [{ id: "p", name: "Интернет", amount: 400, category: "food", day: 13, once: "2026-12-13" }] }), now, true);
+    const labels = { balance: "На карте", setAside: "Всё отложенное", free: "Свободно сегодня", rate: "Темп трат", forecast: "Прогноз", payments: "Ближайшие платежи", savings: "Накопления отдельно" };
+    for (const [key] of SECTIONS) {
+      const options = { savings: true, [key]: false };
+      expect(reportHtml(r, options)).not.toContain(labels[key]);
+      expect(reportText(r, options)).not.toContain(labels[key]);
+    }
+  });
+  it("escapes custom payment names and fits one message even with long names", async () => {
+    const { reportHtml, shareLink } = await import("@/lib/report");
+    const r = makeBalanceReport(state(), now, true);
+    r.payments = Array.from({ length: 3 }, () => ({ date: "2026-12-13", name: "<b>" + "А".repeat(500), amount: 9999999999 }));
+    const html = reportHtml(r, { savings: true });
+    expect(html).toContain("&lt;b&gt;");
+    expect(html.length).toBeLessThan(4096);
+    expect(reportText(r, { savings: true }).length).toBeLessThan(4096);
+    const link = new URL(shareLink(reportText(r), "https://example.org"));
+    expect(link.searchParams.get("text")).toBe(reportText(r));
+    expect(link.searchParams.get("url")).toBe("https://example.org");
   });
 });

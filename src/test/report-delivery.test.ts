@@ -1,64 +1,131 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { reportSettings, storeReportSettings, sendReport } from "@/lib/report-delivery";
-import { makeBalanceReport } from "@/lib/report";
+import { chooseRecipient, connectBot, disconnectBot, loadChats, reportSettings, storeReportSettings, sendReport, reportError } from "@/lib/report-delivery";
+import { cleanBackup } from "@/lib/backup";
+import { snapshotOf } from "@/lib/family";
+import { report as supportReport } from "@/lib/feedback";
+import { maskToken, botInfo, sendMessage } from "@/lib/telegram";
 import type { State } from "@/lib/budget";
 const state: State = {
-  version: 1,
-  balance: 1000,
-  cash: 0,
-  cushion: 0,
-  txs: [],
-  incomes: [],
-  obligations: [],
-  incomeAck: {},
-  ai: { provider: "none", apiKey: "", model: "" },
-  createdAt: "2026-01-01T00:00:00Z",
+  version: 1, balance: 1000, cash: 0, cushion: 0, txs: [], incomes: [], obligations: [], incomeAck: {},
+  ai: { provider: "none", apiKey: "", model: "" }, createdAt: "2026-01-01T00:00:00Z",
 };
 vi.mock("@/lib/budget", async (orig) => ({ ...(await orig<object>()), getState: () => state }));
+const token = "123456789:" + "X".repeat(35); // A synthetic token: these tests never contact Telegram.
 const mockFetch = vi.fn();
+const ok = (result: unknown = {}) => new Response(JSON.stringify({ ok: true, result }));
+const fail = (status: number, description: string) => new Response(JSON.stringify({ ok: false, error_code: status, description }), { status });
 beforeEach(() => {
   localStorage.clear();
-  storeReportSettings({ token: "a".repeat(64), linked: true, automatic: true });
-  vi.stubGlobal("fetch", mockFetch);
-  mockFetch.mockReset();
+  state.balance = 1000; delete state.demo;
+  storeReportSettings({ token, bot: { name: "Test", username: "test" }, chats: [{ id: 123, name: "Я", on: true }], automatic: true });
+  vi.stubGlobal("fetch", mockFetch); mockFetch.mockReset();
 });
 describe("daily report delivery", () => {
-  it("sends a report only, not a budget or bot token, once per day", async () => {
-    mockFetch.mockResolvedValue(
-      new Response(JSON.stringify({ ok: true, linked: true, lastSent: new Date().toISOString() })),
-    );
-    expect(await sendReport(true, makeBalanceReport(state))).toBe(true);
+  it("sends only the selected report to Telegram directly, once per day", async () => {
+    mockFetch.mockResolvedValue(ok());
+    expect(await sendReport(true)).toBe(true);
     expect(await sendReport(true)).toBe(false);
     expect(mockFetch).toHaveBeenCalledTimes(1);
-    const body = JSON.parse(mockFetch.mock.calls[0]?.[1]?.body ?? "{}");
-    expect(body.report.balance).toBe(1000);
-    expect(body.report.ai).toBeUndefined();
-    expect(body.report.txs).toBeUndefined();
-    expect(body.chat_id).toBeUndefined();
-    expect(body.botToken).toBeUndefined();
+    expect(mockFetch.mock.calls[0]?.[0]).toBe(`https://api.telegram.org/bot${token}/sendMessage`);
+    const body = mockFetch.mock.calls[0]?.[1]?.body as URLSearchParams;
+    expect(body.get("chat_id")).toBe("123");
+    expect(body.get("text")).toContain("Сводка баланса");
+    expect(body.toString()).not.toContain(token);
+    expect(body.get("report")).toBeNull();
+    expect(body.get("ai")).toBeNull();
+    expect(body.get("txs")).toBeNull();
   });
-  it("does not retry an ambiguous failure automatically", async () => {
-    mockFetch.mockRejectedValue(new Error("timeout"));
-    await expect(sendReport(true)).rejects.toThrow("timeout");
+  it("does not retry ambiguous daily or manual failures automatically, but manual send remains available", async () => {
+    mockFetch.mockRejectedValue(new Error(`timeout https://api.telegram.org/bot${token}`));
+    await expect(sendReport(false)).rejects.toThrow("tg-network");
     expect(await sendReport(true)).toBe(false);
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(reportSettings().error).toContain("могло уже прийти");
+    expect(reportSettings().error).not.toContain(token);
+    mockFetch.mockResolvedValue(ok());
+    expect(await sendReport(false)).toBe(true);
   });
-  it("a manual timeout is not followed by a silent automatic resend", async () => {
-    mockFetch.mockRejectedValue(new Error("timeout"));
-    await expect(sendReport(false)).rejects.toThrow("timeout");
-    expect(await sendReport(true)).toBe(false);
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-  });
-  it("keeps disabled automation off", async () => {
+  it("leaves automation off when disabled, and ignores demo and empty budgets", async () => {
     storeReportSettings({ ...reportSettings(), automatic: false });
     expect(await sendReport(true)).toBe(false);
+    state.demo = true;
+    expect(await sendReport()).toBe(false);
+    delete state.demo; state.balance = 0;
+    expect(await sendReport()).toBe(false);
     expect(mockFetch).not.toHaveBeenCalled();
   });
-  it("does not send a demo budget", async () => {
-    state.demo = true;
-    expect(await sendReport(false)).toBe(false);
-    expect(mockFetch).not.toHaveBeenCalled();
-    delete state.demo;
+  it("sends to each selected recipient only and never silently retries a partially successful delivery", async () => {
+    storeReportSettings({ ...reportSettings(), chats: [{ id: 1, name: "Я", on: true }, { id: 2, name: "Партнёр", on: true }, { id: 3, name: "Друг", on: false }] });
+    mockFetch.mockResolvedValueOnce(ok()).mockRejectedValueOnce(new Error("timeout"));
+    expect(await sendReport(true)).toBe(true);
+    expect(await sendReport(true)).toBe(false);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(reportSettings().error).toContain("Партнёр");
+    expect(reportSettings().lastSent).toBeTruthy();
+  });
+  it("uses the same section choices when sending", async () => {
+    storeReportSettings({ ...reportSettings(), sections: { balance: false, forecast: false } });
+    mockFetch.mockResolvedValue(ok());
+    await sendReport();
+    const body = mockFetch.mock.calls[0]?.[1]?.body as URLSearchParams;
+    expect(body.get("text")).not.toContain("На карте");
+    expect(body.get("text")).not.toContain("Прогноз");
+    expect(body.get("text")).toContain("Свободно сегодня");
+  });
+});
+describe("own bot setup and isolation", () => {
+  it("masks the token and excludes it from exported budget, vault snapshot, family snapshot and support report", () => {
+    expect(maskToken(token)).not.toContain(token);
+    expect(maskToken(token)).toBe("••••••••XXXX");
+    expect(JSON.stringify(state)).not.toContain(token);
+    expect(JSON.stringify(cleanBackup(state))).not.toContain(token);
+    expect(JSON.stringify(snapshotOf(state))).not.toContain(token);
+    expect(supportReport([])).not.toContain(token);
+    expect(JSON.parse(localStorage.getItem("berezhny-reports-v2") ?? "{}").token).toBe(token);
+  });
+  it("disconnect removes the token, recipients and daily sending; keeps display choices", () => {
+    storeReportSettings({ ...reportSettings(), sections: { savings: true } });
+    disconnectBot();
+    expect(reportSettings()).toEqual({ sections: { savings: true } });
+    expect(localStorage.getItem("berezhny-reports-v2")).not.toContain(token);
+  });
+  it("validates a new bot and clears all input errors without preserving recipients from another bot", async () => {
+    mockFetch.mockResolvedValue(ok({ first_name: "Мой бот", username: "budget_bot" }));
+    await connectBot(token);
+    expect(reportSettings().bot?.username).toBe("budget_bot");
+    expect(reportSettings().chats).toEqual([]);
+    expect(reportSettings().automatic).not.toBe(true);
+  });
+  it("removes an old webhook without dropping pending updates, then keeps chat names and prior choices", async () => {
+    mockFetch.mockResolvedValueOnce(fail(409, "Conflict: webhook is active"))
+      .mockResolvedValueOnce(ok(true))
+      .mockResolvedValueOnce(ok([{ message: { chat: { id: 123, first_name: "Я" } } }, { message: { chat: { id: 456, first_name: "Наталия" } } }]));
+    expect(await loadChats()).toBe(2);
+    expect(mockFetch.mock.calls[1]?.[0]).toContain("/deleteWebhook");
+    expect((mockFetch.mock.calls[1]?.[1]?.body as URLSearchParams).get("drop_pending_updates")).toBeNull();
+    expect(reportSettings().chats).toEqual([{ id: 123, name: "Я", on: true }, { id: 456, name: "Наталия", on: false }]);
+    chooseRecipient(456, true);
+    expect(reportSettings().chats?.find((c) => c.id === 456)?.on).toBe(true);
+  });
+  it("returns safe, actionable errors, never raw tokens or network messages", async () => {
+    mockFetch.mockResolvedValue(fail(401, `Unauthorized ${token}`));
+    await expect(botInfo(token)).rejects.toThrow("tg-token");
+    expect(reportError(new Error("tg-token"))).toContain("@BotFather");
+    expect(reportError(new Error("tg-no-start"))).toContain("/start");
+    expect(reportError(new Error("tg-blocked"))).toContain("Запустить");
+    expect(reportError(new Error("tg-busy"))).toContain("минуту");
+  });
+  it("falls back to plain text after a definite formatting refusal, never after a timeout", async () => {
+    mockFetch.mockResolvedValueOnce(fail(400, "can't parse entities")).mockResolvedValueOnce(ok());
+    await sendMessage(token, 123, "<b>Сводка</b>", "Сводка", "https://example.org");
+    expect((mockFetch.mock.calls[0]?.[1]?.body as URLSearchParams).get("reply_markup")).toContain("Открыть Бережный бюджет");
+    expect((mockFetch.mock.calls[1]?.[1]?.body as URLSearchParams).get("text")).toBe("Сводка");
+    mockFetch.mockReset().mockRejectedValue(new Error("timeout"));
+    await expect(sendMessage(token, 123, "<b>Сводка</b>", "Сводка", "https://example.org")).rejects.toThrow("tg-network");
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+  it("understands Telegram errors inside a successful HTTP answer", async () => {
+    mockFetch.mockResolvedValue(new Response(JSON.stringify({ ok: false, error_code: 429, description: "Too Many Requests" })));
+    await expect(botInfo(token)).rejects.toThrow("tg-busy");
   });
 });

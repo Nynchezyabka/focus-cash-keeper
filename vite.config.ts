@@ -11,5 +11,9 @@ export default defineConfig({
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
     server: { entry: "server" },
+    // These pages read personal data only after hydration, so their initial HTML is safe to pre-render.
+    pages: ["/", "/settings", "/advisor", "/analytics", "/calendar", "/categories",
+      "/devices", "/family", "/feedback", "/help", "/incomes", "/payments"].map((path) => ({ path })),
+    prerender: { enabled: true, autoStaticPathsDiscovery: false },
   },
 });

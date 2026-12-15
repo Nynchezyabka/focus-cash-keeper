@@ -1,0 +1,2 @@
+COMMENT ON TABLE public.report_links IS 'DEPRECATED: Telegram reports now send directly from each device. Server routes and report_claim_daily are no longer used. Retained for old published clients during update.';
+COMMENT ON FUNCTION public.report_claim_daily(text,date) IS 'DEPRECATED: replaced by per-device daily delivery markers; retained for old published clients during update.';

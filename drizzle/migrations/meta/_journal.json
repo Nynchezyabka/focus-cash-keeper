@@ -57,6 +57,13 @@
       "when": 1797125048117,
       "tag": "0007_private_telegram_report_delivery",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797298314947,
+      "tag": "0008_deprecate_server_telegram_reports",
+      "breakpoints": true
     }
   ]
 }

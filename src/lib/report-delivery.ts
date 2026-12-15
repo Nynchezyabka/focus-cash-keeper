@@ -170,6 +170,8 @@ export function startReports() {
   if (started) return;
   started = true;
   try {
+    const current = reportSettings();
+    storeReportSettings(current);
     localStorage.removeItem(LEGACY);
   } catch {
     // Storage may be unavailable; reports then simply stay off.

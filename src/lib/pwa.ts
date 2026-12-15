@@ -1,5 +1,5 @@
 // Обновления приложения: автоматическая проверка при запуске, ручная проверка и перезагрузка начисто.
-export const APP_VERSION = "1.72.0";
+export const APP_VERSION = "1.73.0";
 
 function refused(): boolean {
   if (!import.meta.env.PROD) return true;

@@ -29,7 +29,7 @@
 - Family goals sync via the separate RPC `family_goals_push` (supabase/family-goals.sql) and only my own contribution leaves the phone; a missing RPC on an old database is ignored.
 - Anonymous RPCs always validate input size; tables are REVOKEd from anon/authenticated and helper functions are not executable from outside — the publishable key is public.
 - Feedback owner key is set only in SQL Editor (`feedback_set_owner`); checks go through `_fb_check`, which never raises so the failure counter survives (5 fails → 15 min lock).
-- Fonts are bundled via @fontsource and a CSP meta tag is emitted in production builds only (dev needs Vite websockets) — no third-party origins besides DB, CBR and the AI provider.
+- Fonts are bundled via @fontsource and a CSP meta tag is emitted in production builds only (dev needs Vite websockets) — no third-party origins besides DB, CBR, Telegram Bot API and the AI provider.
 - Family/feedback DB endpoint resolves via src/lib/server.ts (`activeServer`: per-device own server in localStorage, else build-time env) — lets users detach from the author's backend without rebuilding.
 - Own-device sync (src/lib/device-sync.ts, vault-crypto.ts, supabase/device-sync.sql): computer shows a pairing code/QR, phone answers; budget is AES-GCM encrypted on device, the DB stores only ciphertext via token-checked RPCs, last write wins, AI keys never leave a device — keeps privacy without accounts.
 - Keep the original auditor passport as a dated snapshot below a current correction summary in docs/passport.md — preserves audit provenance without presenting resolved issues as current defects.
@@ -43,3 +43,5 @@
 - Use explicit income skips and latest-occurrence reminders; shared calendar edits preserve skips to prevent reactivation.
 
 - Savings uses one withdrawal form for overview and goal actions to keep transactions consistent.
+
+- Pre-render the listed public routes for static hosting; personal budget data loads only after hydration, so the generated HTML contains no private budget.

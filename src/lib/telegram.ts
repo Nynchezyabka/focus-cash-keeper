@@ -35,21 +35,22 @@ async function call<T>(token: string, method: string, params: Record<string, str
   } catch {
     throw new TgError("tg-network");
   }
-  let data: { ok?: boolean; result?: unknown; description?: string } | null = null;
+  let data: { ok?: boolean; result?: unknown; description?: string; error_code?: number } | null = null;
   try {
-    data = (await response.json()) as typeof data;
+    data = (await response.json()) as { ok?: boolean; result?: unknown; description?: string; error_code?: number };
   } catch {
     data = null;
   }
   if (response.ok && data?.ok) return data.result as T;
   // An unreadable success answer may still mean the message was delivered.
-  if (response.ok) throw new TgError("tg-network");
+  if (response.ok && !data?.error_code) throw new TgError("tg-network");
+  const status = data?.error_code ?? response.status;
   const why = (data?.description ?? "").toLowerCase();
-  if (response.status === 401 || response.status === 404) throw new TgError("tg-token");
-  if (response.status === 429) throw new TgError("tg-busy");
-  if (response.status === 409) throw new TgError("tg-conflict");
-  if (response.status >= 500) throw new TgError("tg-unavailable");
-  if (response.status === 403)
+  if (status === 401 || status === 404) throw new TgError("tg-token");
+  if (status === 429) throw new TgError("tg-busy");
+  if (status === 409) throw new TgError("tg-conflict");
+  if (status >= 500) throw new TgError("tg-unavailable");
+  if (status === 403)
     throw new TgError(/initiate|not a member|kicked/.test(why) ? "tg-no-start" : "tg-blocked");
   if (/chat not found|peer_id_invalid|user not found/.test(why)) throw new TgError("tg-no-start");
   if (/parse entities|button|url|markup/.test(why)) throw new TgError("tg-markup");

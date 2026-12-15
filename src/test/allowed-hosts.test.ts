@@ -23,3 +23,11 @@ describe("claude-n-codex key detection", () => {
     expect(s?.kind).toBe("anthropic");
   });
 });
+
+describe("Telegram CSP", () => {
+  it("allows only the official Telegram API, not a former report service", () => {
+    expect(CONNECT_SRC).toContain("https://api.telegram.org");
+    expect(CONNECT_SRC).not.toContain("lovable.app");
+    expect(CONNECT_SRC).not.toContain("https://*.telegram.org");
+  });
+});
