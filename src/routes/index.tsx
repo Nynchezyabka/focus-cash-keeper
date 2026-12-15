@@ -11,7 +11,7 @@ import {
   Lock,
   Loader2,
   ImageUp,
-  Mic as MicIcon,
+  ListPlus,
   Check,
   CalendarDays,
   ChevronRight,
@@ -739,11 +739,12 @@ function ExpenseDialog({
           <div className="absolute inset-y-0 right-1 flex items-center gap-0.5">
             <button
               type="button"
-              aria-label="Текст или голос"
+              aria-label="Списком или голосом"
+              title="Списком или голосом"
               onClick={() => onSmart(null)}
               className="flex h-10 w-10 items-center justify-center rounded-lg text-muted-foreground active:scale-95"
             >
-              <MicIcon className="h-5 w-5" />
+              <ListPlus className="h-5 w-5" />
             </button>
             <button
               type="button"
@@ -1064,7 +1065,10 @@ function PocketDialog({
     setBusy(true);
     try {
       await loadRates();
-      show(applyFx(await parseImage(f, getState().ai)));
+      const read = await parseImage(f, getState().ai);
+      show(applyFx(read.items));
+      if (read.partial)
+        toast("Часть строк прочитать не удалось. Сверьте список со скриншотом и допишите недостающее.");
       setVia(aiName(getState().ai));
     } catch (e) {
       toast((e as Error).message);

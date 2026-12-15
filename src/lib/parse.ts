@@ -387,7 +387,10 @@ const IMG_PROMPT =
       ", ",
     )}. Ответь ТОЛЬКО JSON {"items":[{"note":"Городская ферма","amount":2300,"category":"fun","currency":"RUB"}]}. currency — код ISO валюты списания, amount — в этой валюте.`;
 
-export async function parseImage(file: File, main: AiSettings): Promise<Parsed[]> {
+export async function parseImage(
+  file: File,
+  main: AiSettings,
+): Promise<{ items: Parsed[]; partial: boolean }> {
   const blind = (n?: string) => n === "Groq" || n === "DeepSeek";
   let ep = endpoint(main, "parse");
   // a text-only main model: read the photo with the advisor connection, if it can see
@@ -404,19 +407,18 @@ export async function parseImage(file: File, main: AiSettings): Promise<Parsed[]
     throw new Error(
       "Эта модель не читает картинки. Выберите модель с поддержкой изображений в Настройках.",
     );
-  const dataUrl: string = await new Promise((res, rej) => {
-    const r = new FileReader();
-    r.onload = () => res(String(r.result));
-    r.onerror = rej;
-    r.readAsDataURL(file);
-  });
+  const dataUrl = await imageData(file);
   const b64 = dataUrl.split(",")[1] ?? "";
   const content =
     ep.kind === "anthropic"
       ? [
           {
             type: "image",
-            source: { type: "base64", media_type: file.type || "image/png", data: b64 },
+            source: {
+              type: "base64",
+              media_type: dataUrl.match(/^data:([^;,]+)/)?.[1] || "image/png",
+              data: b64,
+            },
           },
           { type: "text", text: IMG_PROMPT() },
         ]
@@ -424,8 +426,44 @@ export async function parseImage(file: File, main: AiSettings): Promise<Parsed[]
           { type: "text", text: IMG_PROMPT() },
           { type: "image_url", image_url: { url: dataUrl } },
         ];
-  const text = await post(ep, { max_tokens: 3000, messages: [{ role: "user", content }] });
-  return toItems(text).filter((i) => !isOwnTransfer(i.note));
+  const text = await post(ep, { max_tokens: 4000, messages: [{ role: "user", content }] });
+  const read = readItems(text);
+  return { items: read.items.filter((i) => !isOwnTransfer(i.note)), partial: read.partial };
+}
+
+/** Heavy or unsupported pictures are re-encoded on the device; long screenshots keep their width
+ *  as far as provider limits allow, so small print stays readable. Any failure sends the original. */
+async function imageData(file: File): Promise<string> {
+  const plain = () =>
+    new Promise<string>((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(String(r.result));
+      r.onerror = rej;
+      r.readAsDataURL(file);
+    });
+  if (typeof createImageBitmap !== "function" || typeof document === "undefined") return plain();
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 1600 / bmp.width, 7600 / bmp.height);
+    const known = /^image\/(jpeg|png|webp)$/.test(file.type);
+    if (known && k === 1 && file.size < 3_500_000) {
+      bmp.close();
+      return plain();
+    }
+    const cv = document.createElement("canvas");
+    cv.width = Math.max(1, Math.round(bmp.width * k));
+    cv.height = Math.max(1, Math.round(bmp.height * k));
+    const ctx = cv.getContext("2d");
+    if (!ctx) return plain();
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+    bmp.close();
+    const out = cv.toDataURL("image/jpeg", 0.85);
+    return out.startsWith("data:image/jpeg") ? out : plain();
+  } catch {
+    return plain();
+  }
 }
 
 /** Moves between one's own accounts are not spending — dropped even if the model returned them. */
@@ -435,18 +473,59 @@ export function isOwnTransfer(note: string) {
   );
 }
 
-function toItems(text: string): Parsed[] {
-  const json = text.match(/\{[\s\S]*\}/)?.[0];
-  if (!json) throw new Error("ИИ не вернул список трат");
-  const items = (JSON.parse(json).items ?? []) as Parsed[];
-  return items
-    .filter((i) => Number(i.amount) > 0)
+function clean(raw: unknown[]): Parsed[] {
+  return (raw as Partial<Parsed>[])
+    .filter((i) => i && typeof i === "object" && Number(i.amount) > 0)
     .map((i) => ({
       note: String(i.note || "Трата"),
       amount: Number(i.amount),
       currency: typeof i.currency === "string" ? i.currency : "RUB",
-      category: cats().some((c) => c.id === i.category) ? i.category : guessCategory(i.note),
+      category: cats().some((c) => c.id === i.category)
+        ? String(i.category)
+        : guessCategory(String(i.note ?? "")),
     }));
+}
+
+/** Reads the model's list. A long answer may be cut off or contain one broken row (a stray quote in
+ *  a shop name): every readable row is kept and `partial` reports that something was skipped. */
+export function readItems(text: string): { items: Parsed[]; partial: boolean } {
+  const json = text.match(/\{[\s\S]*\}/)?.[0];
+  if (json) {
+    try {
+      const all = JSON.parse(json).items;
+      if (Array.isArray(all)) return { items: clean(all), partial: false };
+    } catch {
+      /* fall through to row-by-row reading */
+    }
+  }
+  const rows = text.match(/\{[^{}]*\}/g) ?? [];
+  const field = (row: string, name: string) =>
+    row.match(new RegExp(`"${name}"\\s*:\\s*"([^"]*)"`))?.[1];
+  const raw = rows.flatMap((row): unknown[] => {
+    try {
+      return [JSON.parse(row)];
+    } catch {
+      const amount = row.match(/"amount"\s*:\s*"?(\d+(?:[.,]\d+)?)/)?.[1];
+      if (!amount) return [];
+      const note = row.match(
+        /"note"\s*:\s*"([\s\S]*?)"\s*(?:,\s*"(?:amount|category|currency)"|\}$)/,
+      )?.[1];
+      return [
+        {
+          note,
+          amount: Number(amount.replace(",", ".")),
+          category: field(row, "category"),
+          currency: field(row, "currency"),
+        },
+      ];
+    }
+  });
+  const items = clean(raw);
+  if (!items.length) throw new Error("ИИ не вернул список трат. Попробуйте ещё раз.");
+  return { items, partial: true };
+}
+function toItems(text: string): Parsed[] {
+  return readItems(text).items;
 }
 
 export async function parseAi(input: string, ai: AiSettings): Promise<Parsed[]> {
