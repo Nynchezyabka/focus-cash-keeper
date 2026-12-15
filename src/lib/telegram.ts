@@ -35,9 +35,15 @@ async function call<T>(token: string, method: string, params: Record<string, str
   } catch {
     throw new TgError("tg-network");
   }
-  let data: { ok?: boolean; result?: unknown; description?: string; error_code?: number } | null = null;
+  let data: { ok?: boolean; result?: unknown; description?: string; error_code?: number } | null =
+    null;
   try {
-    data = (await response.json()) as { ok?: boolean; result?: unknown; description?: string; error_code?: number };
+    data = (await response.json()) as {
+      ok?: boolean;
+      result?: unknown;
+      description?: string;
+      error_code?: number;
+    };
   } catch {
     data = null;
   }

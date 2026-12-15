@@ -44,4 +44,3 @@
 
 - Savings uses one withdrawal form for overview and goal actions to keep transactions consistent.
 
-- Pre-render the listed public routes for static hosting; personal budget data loads only after hydration, so the generated HTML contains no private budget.

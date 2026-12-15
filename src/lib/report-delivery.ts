@@ -1,5 +1,11 @@
 import { dayKey, getState } from "@/lib/budget";
-import { makeBalanceReport, reportHtml, reportText, resolveSections, type Sections } from "@/lib/report";
+import {
+  makeBalanceReport,
+  reportHtml,
+  reportText,
+  resolveSections,
+  type Sections,
+} from "@/lib/report";
 import { TgError, botInfo, findChats, sendMessage, type Bot, type Chat } from "@/lib/telegram";
 
 // Its own key, outside the budget: the bot token never reaches export, device sync, the vault or family data.
@@ -109,7 +115,22 @@ export function disconnectBot() {
 let sending = false;
 /** Daily sends happen once: a day is marked before sending, so an unclear failure is never retried silently. */
 export async function sendReport(daily = false) {
+  if (typeof navigator !== "undefined" && navigator.locks) {
+    return navigator.locks.request(KEY + "-send", { ifAvailable: true }, (lock) =>
+      lock ? sendOnDevice(daily) : Promise.resolve(false),
+    );
+  }
+  return sendOnDevice(daily);
+}
+async function sendOnDevice(daily: boolean) {
   if (sending) return false;
+  // Another tab may have marked today already. Read inside the device lock before deciding.
+  try {
+    const stored = localStorage.getItem(KEY);
+    if (stored) cached = JSON.parse(stored) as ReportSettings;
+  } catch {
+    return false;
+  }
   const settings = reportSettings();
   const today = dayKey(new Date());
   const targets = (settings.chats ?? []).filter((c) => c.on);

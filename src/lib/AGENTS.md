@@ -2,3 +2,5 @@
 - Balance availability is live card+cash minus all setAside; never multiply a carried one-day norm across an interval or subtract today's spending again.
 - Telegram delivery is browser-only in telegram.ts: form-encoded requests to api.telegram.org avoid preflights; errors carry safe codes, never raw URLs. Own-bot credentials live only in report-delivery.ts storage, outside State, to exclude them from exports and sync. Claim the local day before sending; retry formatting only after a definite Telegram refusal.
 - Report forecasts use recorded full calendar days, ordinary expenses plus planned payments once, without new income or savings; show net balance change separately from expense rate.
+
+- Preserve trailing slashes in the router to avoid static-host redirect loops. Listed public routes are pre-rendered for static hosting; personal data loads only after hydration so generated HTML never contains a private budget.

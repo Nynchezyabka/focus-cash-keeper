@@ -7,6 +7,8 @@ export const getRouter = () => {
 
   const router = createRouter({
     routeTree,
+    // Static hosts serve /settings/ as a directory; preserve it instead of redirecting back in a loop.
+    trailingSlash: "preserve",
     context: { queryClient },
     scrollRestoration: true,
     defaultPreloadStaleTime: 0,

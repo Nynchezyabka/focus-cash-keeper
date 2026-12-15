@@ -121,8 +121,24 @@ describe("report section choices and formatting", () => {
   });
   it("each disabled section is absent from plain text and formatting, while other sections stay", async () => {
     const { reportHtml, SECTIONS } = await import("@/lib/report");
-    const r = makeBalanceReport(state({ obligations: [{ id: "p", name: "Интернет", amount: 400, category: "food", day: 13, once: "2026-12-13" }] }), now, true);
-    const labels = { balance: "На карте", setAside: "Всё отложенное", free: "Свободно сегодня", rate: "Темп трат", forecast: "Прогноз", payments: "Ближайшие платежи", savings: "Накопления отдельно" };
+    const r = makeBalanceReport(
+      state({
+        obligations: [
+          { id: "p", name: "Интернет", amount: 400, category: "food", day: 13, once: "2026-12-13" },
+        ],
+      }),
+      now,
+      true,
+    );
+    const labels = {
+      balance: "На карте",
+      setAside: "Всё отложенное",
+      free: "Свободно сегодня",
+      rate: "Темп трат",
+      forecast: "Прогноз",
+      payments: "Ближайшие платежи",
+      savings: "Накопления отдельно",
+    };
     for (const [key] of SECTIONS) {
       const options = { savings: true, [key]: false };
       expect(reportHtml(r, options)).not.toContain(labels[key]);
@@ -132,7 +148,11 @@ describe("report section choices and formatting", () => {
   it("escapes custom payment names and fits one message even with long names", async () => {
     const { reportHtml, shareLink } = await import("@/lib/report");
     const r = makeBalanceReport(state(), now, true);
-    r.payments = Array.from({ length: 3 }, () => ({ date: "2026-12-13", name: "<b>" + "А".repeat(500), amount: 9999999999 }));
+    r.payments = Array.from({ length: 3 }, () => ({
+      date: "2026-12-13",
+      name: "<b>" + "А".repeat(500),
+      amount: 9999999999,
+    }));
     const html = reportHtml(r, { savings: true });
     expect(html).toContain("&lt;b&gt;");
     expect(html.length).toBeLessThan(4096);
