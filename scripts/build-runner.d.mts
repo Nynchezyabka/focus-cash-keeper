@@ -1,0 +1,1 @@
+export function runBuild(build: () => Promise<unknown>, timeoutMs?: number): Promise<void>;
