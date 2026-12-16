@@ -1050,8 +1050,10 @@ function PocketDialog({
   const [items, setItems] = useState<Parsed[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [via, setVia] = useState("");
+  const [partial, setPartial] = useState(false);
   const [off, setOff] = useState<Set<number>>(new Set());
   const show = (list: Parsed[]) => {
+    setPartial(false);
     setItems(list);
     setOff(new Set());
   };
@@ -1067,8 +1069,7 @@ function PocketDialog({
       await loadRates();
       const read = await parseImage(f, getState().ai);
       show(applyFx(read.items));
-      if (read.partial)
-        toast("Часть строк прочитать не удалось. Сверьте список со скриншотом и допишите недостающее.");
+      setPartial(read.partial);
       setVia(aiName(getState().ai));
     } catch (e) {
       toast((e as Error).message);
@@ -1168,6 +1169,12 @@ function PocketDialog({
           </>
         ) : (
           <>
+            {partial && (
+              <p role="status" className="rounded-xl bg-secondary p-3 text-sm">
+                Ответ ИИ пришёл с ошибкой или не целиком. Прочитанные траты сохранены
+                в списке ниже. Сверьте их со скриншотом: недостающие можно записать отдельно.
+              </p>
+            )}
             {items.length > 0 && (
               <p className="text-xs text-muted-foreground">
                 {via === "device" ? "Разобрано на телефоне, без ИИ." : `Разобрал ${via}.`} Нажмите

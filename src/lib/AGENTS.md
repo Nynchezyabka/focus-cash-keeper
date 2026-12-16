@@ -4,3 +4,5 @@
 - Report forecasts use recorded full calendar days, ordinary expenses plus planned payments once, without new income or savings; show net balance change separately from expense rate.
 
 - Preserve trailing slashes in the router to avoid static-host redirect loops. Listed public routes are pre-rendered for static hosting; personal data loads only after hydration so generated HTML never contains a private budget.
+
+- Screenshot parsing keeps recoverable complete rows and flags partial answers in the UI; never infer an amount from a damaged numeric prefix, because money must remain verifiable.

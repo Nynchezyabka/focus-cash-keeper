@@ -454,7 +454,10 @@ async function imageData(file: File): Promise<string> {
     cv.width = Math.max(1, Math.round(bmp.width * k));
     cv.height = Math.max(1, Math.round(bmp.height * k));
     const ctx = cv.getContext("2d");
-    if (!ctx) return plain();
+    if (!ctx) {
+      bmp.close();
+      return plain();
+    }
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, cv.width, cv.height);
     ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
@@ -475,7 +478,7 @@ export function isOwnTransfer(note: string) {
 
 function clean(raw: unknown[]): Parsed[] {
   return (raw as Partial<Parsed>[])
-    .filter((i) => i && typeof i === "object" && Number(i.amount) > 0)
+    .filter((i) => i && typeof i === "object" && Number.isFinite(Number(i.amount)) && Number(i.amount) > 0)
     .map((i) => ({
       note: String(i.note || "Трата"),
       amount: Number(i.amount),
@@ -505,15 +508,17 @@ export function readItems(text: string): { items: Parsed[]; partial: boolean } {
     try {
       return [JSON.parse(row)];
     } catch {
-      const amount = row.match(/"amount"\s*:\s*"?(\d+(?:[.,]\d+)?)/)?.[1];
+      // Only a complete numeric field is recoverable; never turn a broken amount into a prefix.
+      const amount = row.match(/"amount"\s*:\s*(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*(?=[,;}])/)?.[1];
       if (!amount) return [];
       const note = row.match(
         /"note"\s*:\s*"([\s\S]*?)"\s*(?:,\s*"(?:amount|category|currency)"|\}$)/,
       )?.[1];
+      if (!note) return [];
       return [
         {
           note,
-          amount: Number(amount.replace(",", ".")),
+          amount: Number(amount),
           category: field(row, "category"),
           currency: field(row, "currency"),
         },

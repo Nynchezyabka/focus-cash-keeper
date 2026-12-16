@@ -30,4 +30,15 @@ describe("reading a long list from a screenshot", () => {
   it("says so when nothing can be read", () => {
     expect(() => readItems("Не вижу трат на картинке")).toThrow("ИИ не вернул список трат");
   });
+
+  it("never saves a damaged amount as a shorter number", () => {
+    const r = readItems(`{"items":[${row("Кофе", 380)},{"note":"Сломано","amount":125oops}]}`);
+    expect(r.partial).toBe(true);
+    expect(r.items.map((i) => i.amount)).toEqual([380]);
+  });
+
+  it("rejects non-finite numbers", () => {
+    const r = readItems('{"items":[{"note":"Сломано","amount":1e999}]}');
+    expect(r.items).toEqual([]);
+  });
 });
