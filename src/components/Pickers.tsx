@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Banknote, CreditCard, Plus } from "lucide-react";
-import { CatIcon } from "@/components/Shell";
+import { CatIcon, chip } from "@/components/Shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -55,8 +55,8 @@ export function CategoryPicker({
               className={`flex flex-col items-center gap-1 rounded-xl p-3 text-xs text-secondary-foreground active:scale-95 ${value === c.id ? "bg-card ring-2 ring-primary" : "bg-secondary"}`}
             >
               <span
-                className="grid h-9 w-9 place-items-center rounded-full text-foreground"
-                style={{ background: catColor(c) }}
+                className="cat-chip grid h-9 w-9 place-items-center rounded-full"
+                style={chip(catColor(c))}
               >
                 <CatIcon name={c.icon} className="h-5 w-5" />
               </span>
@@ -127,8 +127,8 @@ export function CategoryChip({
         className="flex max-w-[8rem] items-center gap-1 rounded-full bg-card px-2 py-1 text-xs"
       >
         <span
-          className="grid h-5 w-5 shrink-0 place-items-center rounded-full"
-          style={{ background: catColor(c) }}
+          className="cat-chip grid h-5 w-5 shrink-0 place-items-center rounded-full"
+          style={chip(catColor(c))}
         >
           <CatIcon name={c.icon} className="h-3 w-3" />
         </span>

@@ -2,7 +2,7 @@ import { currency } from "@/lib/fx";
 import { useState } from "react";
 import { Trash2, Scale, ArrowLeftRight, ArrowDownLeft, PiggyBank } from "lucide-react";
 import { cat, catColor, rub, updateTx, type Method, type Tx } from "@/lib/budget";
-import { CatIcon } from "./Shell";
+import { CatIcon, chip } from "./Shell";
 import { deleteWithUndo } from "./Undo";
 import { CategoryChip, MethodToggle } from "./Pickers";
 import { Button } from "@/components/ui/button";
@@ -42,8 +42,8 @@ export function TxList({ txs }: { txs: Tx[] }) {
                 className="flex min-w-0 flex-1 items-center gap-3 text-left"
               >
                 <span
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-secondary text-foreground"
-                  style={t.kind === "expense" ? { background: catColor(c) } : undefined}
+                  className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${t.kind === "expense" ? "cat-chip" : "bg-secondary text-foreground"}`}
+                  style={t.kind === "expense" ? chip(catColor(c)) : undefined}
                 >
                   {Icon ? (
                     <Icon className="h-4 w-4" />

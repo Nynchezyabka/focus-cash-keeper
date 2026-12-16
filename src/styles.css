@@ -273,6 +273,18 @@
   color: var(--palette-ink);
 }
 
+/* Значок категории: тёмный на светлом фоне, светлый на тёмном */
+.cat-chip {
+  background: var(--chip, var(--secondary));
+  color: var(--palette-ink);
+}
+
+@supports (color: oklch(from red l c h)) {
+  .cat-chip {
+    color: oklch(from var(--chip, white) clamp(0.22, (0.6 - l) * 1000, 0.98) 0.02 h);
+  }
+}
+
 .goal-progress > div {
   background: var(--goal-color, var(--primary));
 }

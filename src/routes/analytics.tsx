@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { CatIcon, Shell, meta } from "@/components/Shell";
+import { CatIcon, Shell, chip, meta } from "@/components/Shell";
 import { TxList } from "@/components/TxList";
 import { catPatterns } from "@/lib/spend-pattern";
 import { Link } from "@tanstack/react-router";
@@ -243,8 +243,8 @@ function Analytics({ s }: { s: State }) {
                       className={`flex w-full items-center gap-3 px-4 py-3 text-left ${picked === id ? "bg-secondary" : ""}`}
                     >
                       <span
-                        className="grid h-9 w-9 place-items-center rounded-full text-foreground"
-                        style={{ background: sliceColor(id) }}
+                        className="cat-chip grid h-9 w-9 place-items-center rounded-full"
+                        style={chip(sliceColor(id))}
                       >
                         <CatIcon name={c.icon} className="h-4 w-4" />
                       </span>

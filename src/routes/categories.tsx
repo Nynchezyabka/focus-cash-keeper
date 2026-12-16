@@ -1,7 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { Plus, Trash2, Palette } from "lucide-react";
-import { CatIcon, Shell, meta } from "@/components/Shell";
+import { CatIcon, Shell, chip, meta } from "@/components/Shell";
 import { undoable } from "@/components/Undo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,7 @@ import {
   DEFAULT_CATEGORIES,
   getState,
   groupColor,
+  GROUP_HINTS,
   GROUPS,
   saveCategories,
   setState,
@@ -122,8 +123,8 @@ function Categories({ s }: { s: State }) {
                   className="flex flex-col items-center gap-2 rounded-2xl bg-card p-3 text-xs shadow-soft active:scale-95"
                 >
                   <span
-                    className="grid h-10 w-10 place-items-center rounded-full text-foreground"
-                    style={{ background: catColor(c) }}
+                    className="cat-chip grid h-10 w-10 place-items-center rounded-full"
+                    style={chip(catColor(c))}
                   >
                     <CatIcon name={c.icon} className="h-5 w-5" />
                   </span>
@@ -202,8 +203,8 @@ function GroupColors({ group, s, onClose }: { group: Group; s: State; onClose: (
               <span
                 key={c.id}
                 title={c.name}
-                className="grid h-10 w-10 place-items-center rounded-full text-palette-ink"
-                style={{ background: catColor(c, s) }}
+                className="cat-chip grid h-10 w-10 place-items-center rounded-full"
+                style={chip(catColor(c, s))}
               >
                 <CatIcon name={c.icon} className="h-5 w-5" />
               </span>
@@ -244,8 +245,8 @@ function Editor({
         </DialogHeader>
         <div className="flex items-center gap-3">
           <span
-            className="grid h-14 w-14 shrink-0 place-items-center rounded-full text-palette-ink"
-            style={{ background: catColor(v) }}
+            className="cat-chip grid h-14 w-14 shrink-0 place-items-center rounded-full"
+            style={chip(catColor(v))}
           >
             <CatIcon name={v.icon} className="h-6 w-6" />
           </span>
@@ -267,6 +268,12 @@ function Editor({
             </button>
           ))}
         </div>
+        <p className="text-sm text-muted-foreground" aria-live="polite">
+          {GROUP_HINTS[v.group]}{" "}
+          <Link to="/help" hash="groups" className="text-primary underline underline-offset-2">
+            Подробнее
+          </Link>
+        </p>
         {getState().groupAppearance?.[v.group]?.shades ? (
           <p className="text-sm text-muted-foreground">
             Цвет задан в настройках «{GROUPS[v.group]}».

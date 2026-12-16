@@ -11,7 +11,7 @@ import {
   MonitorSmartphone,
   icons,
 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { openerDue, trackOpen } from "@/lib/advisor-memory";
 import { rub, useBudget, type State } from "@/lib/budget";
 import { APP_VERSION } from "@/lib/pwa";
@@ -28,6 +28,9 @@ const NAV = [
   { to: "/analytics", label: "Аналитика", Icon: PieChart },
   { to: "/advisor", label: "Помощник", Icon: MessageCircleHeart },
 ] as const;
+
+/** Фон для .cat-chip: цвет значка подбирается в CSS по яркости фона. */
+export const chip = (color: string) => ({ "--chip": color }) as CSSProperties;
 
 export function CatIcon({ name, className }: { name: string; className?: string }) {
   const I = icons[name as keyof typeof icons] ?? icons.Circle;

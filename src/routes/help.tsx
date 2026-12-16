@@ -12,6 +12,7 @@ import {
   ChevronDown,
   type LucideIcon,
 } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { Shell, meta } from "@/components/Shell";
 import { Button } from "@/components/ui/button";
 import { GUIDE } from "@/lib/guide";
@@ -71,6 +72,13 @@ function Way({
 }
 
 function Help() {
+  const groups = useRef<HTMLDetailsElement>(null);
+  // Ссылка «Подробнее» из категорий и Помощника открывает нужную главу.
+  useEffect(() => {
+    if (window.location.hash !== "#groups" || !groups.current) return;
+    groups.current.open = true;
+    groups.current.scrollIntoView({ block: "start" });
+  }, []);
   return (
     <div className="space-y-4">
       <section className="space-y-3 rounded-2xl bg-card p-5 shadow-soft">
@@ -137,7 +145,12 @@ function Help() {
       <section className="space-y-2">
         <h2 className="font-display text-lg text-foreground">Подробнее</h2>
         {GUIDE.map((g) => (
-          <details key={g.title} className="group rounded-2xl bg-card shadow-soft">
+          <details
+            key={g.title}
+            ref={g.title.startsWith("Три кучки") ? groups : undefined}
+            id={g.title.startsWith("Три кучки") ? "groups" : undefined}
+            className="group scroll-mt-20 rounded-2xl bg-card shadow-soft"
+          >
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-4 font-medium text-foreground [&::-webkit-details-marker]:hidden">
               {g.title}
               <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />

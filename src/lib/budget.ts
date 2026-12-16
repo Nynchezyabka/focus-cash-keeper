@@ -224,13 +224,6 @@ export const DEFAULT_CATEGORIES: Category[] = [
     ],
   },
   {
-    id: "health",
-    name: "Лекарства",
-    group: "must",
-    icon: "Pill",
-    keys: ["аптек", "лекарств", "врач", "анализ"],
-  },
-  {
     id: "home",
     name: "ЖКУ и аренда",
     group: "must",
@@ -270,13 +263,34 @@ export const DEFAULT_CATEGORIES: Category[] = [
     name: "Непредвиденное",
     group: "safe",
     icon: "Umbrella",
-    keys: ["ремонт", "штраф", "сломал"],
+    keys: ["штраф", "сломал", "срочн"],
+  },
+  // Ниже «Накоплений» и «Непредвиденного», чтобы их оттенки не сдвинулись.
+  {
+    id: "health",
+    name: "Лекарства и лечение",
+    group: "safe",
+    icon: "Pill",
+    keys: ["аптек", "лекарств", "врач", "анализ"],
+  },
+  {
+    id: "household",
+    name: "Дом и быт",
+    group: "safe",
+    icon: "Wrench",
+    keys: ["ремонт", "хозтовар", "бытов", "стройматериал", "леруа", "мебель"],
   },
 ];
 export const GROUPS: Record<Group, string> = {
   must: "Обязательное",
   safe: "Безопасность",
   life: "Жизнь и радости",
+};
+/** Смысл кучек: покупку относят по цели, а не по названию товара. */
+export const GROUP_HINTS: Record<Group, string> = {
+  must: "Счета и долги с жёстким сроком: жильё, связь, кредиты, налоги.",
+  safe: "Тылы, ресурс и здоровье: лечение, ремонт, запасы впрок, непредвиденное.",
+  life: "Силы и радость сегодня: еда, кафе, транспорт, дети, питомцы, хобби.",
 };
 export const cats = (s: State = getState()): Category[] => s.categories ?? DEFAULT_CATEGORIES;
 const FALLBACK: Category = { id: "other", name: "Другое", group: "life", icon: "Circle", keys: [] };
