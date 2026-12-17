@@ -557,6 +557,12 @@ function Chat({ s }: { s: State }) {
         <Button asChild>
           <Link to="/settings">Добавить ключ в Настройках</Link>
         </Button>
+        <p className="text-muted-foreground">
+          Категории можно настроить и без ИИ.{" "}
+          <Link to="/help" hash="groups" className="text-primary underline underline-offset-2">
+            Как разложить траты по трём кучкам?
+          </Link>
+        </p>
       </div>
     );
 

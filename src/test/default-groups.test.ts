@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_CATEGORIES, GROUP_HINTS, GROUPS } from "@/lib/budget";
+import { DEFAULT_CATEGORIES, cats, getState } from "@/lib/budget";
 
 describe("стандартный набор по трём кучкам", () => {
   const group = (id: string) => DEFAULT_CATEGORIES.find((c) => c.id === id)?.group;
@@ -14,7 +14,8 @@ describe("стандартный набор по трём кучкам", () => {
     expect(group("loan")).toBe("must");
   });
 
-  it("у каждой кучки есть подсказка", () => {
-    expect(Object.keys(GROUP_HINTS).sort()).toEqual(Object.keys(GROUPS).sort());
+  it("не меняет пользовательские категории", () => {
+    const categories = [{ id: "health", name: "Аптека", group: "life" as const, icon: "Pill", keys: [] }];
+    expect(cats({ ...getState(), categories })).toEqual(categories);
   });
 });

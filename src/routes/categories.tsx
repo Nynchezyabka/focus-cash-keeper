@@ -270,7 +270,7 @@ function Editor({
         </div>
         <p className="text-sm text-muted-foreground" aria-live="polite">
           {GROUP_HINTS[v.group]}{" "}
-          <Link to="/help" hash="groups" className="text-primary underline underline-offset-2">
+          <Link to="/help" hash="groups" onClick={onClose} className="text-primary underline underline-offset-2">
             Подробнее
           </Link>
         </p>
