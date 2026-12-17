@@ -545,7 +545,7 @@ function Chat({ s }: { s: State }) {
     const c = calc(s);
     const out =
       precompute(s, q) ??
-      `Из ваших данных: свободно сегодня ${rub(Math.max(0, c.freeToday))}, на жизнь до дохода ${d(c.next.date)} осталось ${rub(freeUntilIncome(c))}: остаток ${rub(c.total)} минус всё отложенное ${rub(c.setAside)}. С завтрашнего дня по ${rub(c.afterSpread)}. Сегодняшние траты уже учтены в остатке.`;
+      `Из ваших данных: сегодня свободно ${rub(Math.max(0, c.freeToday))} — это дневной ориентир ${rub(c.dailyNorm)} минус обычные траты сегодня ${rub(c.spentToday)}, а не весь остаток на счёте. Доступно вне резерва ${rub(freeUntilIncome(c))}: всего денег ${rub(c.total)} минус резерв ${rub(c.setAside)}. ${c.next.income || s.nextIncomeOverride ? `Оценка с завтрашнего дня — по ${rub(c.afterSpread)} до ${d(c.next.date)}, если больше не тратить сегодня; ожидаемый доход ещё не получен.` : "Дата следующего дохода не указана — надёжного ориентира до дохода нет."} Сегодняшние траты уже учтены в остатке.`;
     grew.current = true;
     setMsgs([
       ...msgs,
