@@ -49,7 +49,7 @@ export function BalanceReports({ s }: { s: State }) {
     <section aria-label="Сводка баланса" className="space-y-3 rounded-2xl bg-card p-4 shadow-soft">
       <h2 className="text-base font-medium">Сводка баланса</h2>
       <p className="text-sm text-muted-foreground">
-        Остаток, темп трат и&nbsp;прогноз. Выберите чат в&nbsp;Telegram и&nbsp;отправьте сводку —
+        Деньги, резерв, поступления и&nbsp;расходы, прогноз. Выберите чат в&nbsp;Telegram и&nbsp;отправьте сводку —
         без подключения бота.
       </p>
       <Button variant="secondary" onClick={() => setPreview(!preview)}>

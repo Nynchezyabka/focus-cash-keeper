@@ -1,4 +1,5 @@
 import { calc, dayKey, forecast, rub, type State, type Tx } from "@/lib/budget";
+import { scheduleTotals } from "@/lib/loan-schedule";
 import { freeUntilIncome } from "@/lib/advisor-calc";
 
 const DAY = 86400000;
@@ -10,10 +11,14 @@ export interface BalanceReport {
   balance: number;
   setAside: number;
   free: number;
+  paymentReserve: number;
+  laterReserve: number;
+  paymentShortfall: number;
+  credits: { name: string; left: number; remaining: number; rows: { date: string; amount: number; number: number; total: number }[] }[];
   /** «Сегодня свободно» from the main screen; negative when today went over the daily amount. */
   today: number;
   savings: number | null;
-  rates: { window: number; days: number; expense: number | null; net: number | null }[];
+  rates: { window: number; days: number; expense: number | null; net: number | null; income: number | null; outflow: number | null }[];
   nextDate: string | null;
   nextAmount: number | null;
   daysToIncome: number | null;
@@ -34,12 +39,14 @@ export function spendingRate(s: State, window: number, now = new Date()) {
   );
   const days = Math.max(0, Math.round((+end - +start) / DAY));
   const txs = s.txs.filter((t) => +new Date(t.date) >= +start && +new Date(t.date) < +end);
-  if (!days || !txs.length) return { window, days, expense: null, net: null };
+  if (!days || !txs.length) return { window, days, expense: null, net: null, income: null, outflow: null };
   const life = txs.filter((t) => t.kind === "expense" && !t.obligationId && !t.goal && !t.family);
   return {
     window,
     days,
     expense: life.reduce((a, t) => a + t.amount, 0) / days,
+    income: txs.filter((t) => t.kind === "income").reduce((a, t) => a + t.amount, 0),
+    outflow: txs.filter((t) => t.kind === "expense").reduce((a, t) => a + t.amount, 0),
     net: txs.reduce((a, t) => a + walletDelta(t), 0) / days,
   };
 }
@@ -89,6 +96,17 @@ export function makeBalanceReport(
     balance: c.total,
     setAside: c.setAside,
     free: freeUntilIncome(c),
+    paymentReserve: Math.min(c.setAside, c.held + c.saving.reduce((sum, x) => sum + x.part, 0)),
+    laterReserve: c.aheadEven,
+    paymentShortfall: c.shortfall,
+    credits: s.obligations.filter((o) => o.schedule?.length).map((o) => {
+      const totals = scheduleTotals(s, o);
+      return {
+        name: o.name, left: totals.left, remaining: totals.remaining,
+        rows: totals.rows.map((r, i) => ({ date: r.payment.once!, amount: r.left, number: i + 1, total: totals.rows.length }))
+          .filter((r) => r.amount > 0).slice(0, 3),
+      };
+    }).filter((o) => o.left > 0).slice(0, 3),
     today: c.freeToday,
     savings: includeSavings ? s.cushion : null,
     rates,
@@ -103,12 +121,12 @@ export function makeBalanceReport(
   };
 }
 export const SECTIONS = [
-  ["balance", "Остаток"],
-  ["setAside", "Отложенное"],
-  ["free", "Свободно"],
-  ["rate", "Темп трат"],
+  ["balance", "Всего денег"],
+  ["setAside", "Резерв"],
+  ["free", "Доступно на жизнь"],
+  ["rate", "Поступления и расходы"],
   ["forecast", "Прогноз"],
-  ["payments", "Ближайшие платежи"],
+  ["payments", "Платежи и кредиты"],
   ["savings", "Накопления"],
 ] as const;
 export type Section = (typeof SECTIONS)[number][0];
@@ -128,11 +146,6 @@ export const resolveSections = (chosen?: Partial<Sections>): Sections => ({
 });
 const esc = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const signed = (n: number) => `${n >= 0 ? "+" : "−"}${rub(Math.abs(n))}`;
-function bar(part: number, whole: number) {
-  const filled = whole > 0 ? Math.max(0, Math.min(10, Math.round((part / whole) * 10))) : 0;
-  return "▰".repeat(filled) + "▱".repeat(10 - filled);
-}
 /** One Telegram message: only <b>/<i> tags, so the same text stays readable with the tags removed. */
 export function reportHtml(r: BalanceReport, chosen?: Partial<Sections>) {
   const on = resolveSections(chosen);
@@ -152,29 +165,35 @@ export function reportHtml(r: BalanceReport, chosen?: Partial<Sections>) {
       r.today >= 0
         ? `💚 <b>Свободно сегодня: ${rub(r.today)}</b>`
         : `💚 <b>Свободно сегодня: 0 ₽</b> (сверх дневной суммы ${rub(-r.today)})`,
-      `На жизнь до дохода: ${rub(r.free)}`,
+      `Доступно на жизнь${r.nextDate ? " до " + dateText(r.nextDate) : " вне резерва"}: ${rub(r.free)}`,
     ];
-    if (r.balance > 0)
-      lines.push(
-        `${bar(r.free, r.balance)} ${Math.round((Math.min(r.free, r.balance) / r.balance) * 100)}% остатка свободно`,
-      );
     blocks.push(lines);
   }
   const money: string[] = [];
-  if (on.balance) money.push(`💳 На карте и наличными: ${rub(r.balance)}`);
-  if (on.setAside) money.push(`🔒 Всё отложенное: ${rub(r.setAside)}`);
+  if (on.balance) money.push(`💳 Всего на карте и наличными: ${rub(r.balance)}`);
+  if (on.setAside) {
+    money.push(`🔒 В резерве: ${rub(r.setAside)}`);
+    money.push(`На запланированные платежи и покупки: ${rub(r.paymentReserve)}`);
+    if (r.laterReserve > 0) money.push(`На следующие дни сверх дневного ориентира: ${rub(r.laterReserve)}`);
+    if (r.paymentShortfall > 0) money.push(`До ближайшего дохода не зарезервировано на платежи: ${rub(r.paymentShortfall)} (с учётом минимума на жизнь).`);
+  }
   if (on.savings && r.savings !== null) money.push(`🏦 Накопления отдельно: ${rub(r.savings)}`);
   if (money.length) blocks.push(money);
-  if (on.rate)
-    blocks.push([
-      "📉 <b>Темп трат</b>",
-      ...r.rates.map((rate) =>
-        rate.expense === null
-          ? `за ${rate.window} дней: недостаточно записей`
-          : `за ${rate.days} дн.: ${rub(rate.expense)}/день` +
-            (rate.net === null ? "" : `, баланс ${signed(rate.net)}/день`),
-      ),
-    ]);
+  if (on.rate) {
+    const lines = ["📊 <b>Поступления и расходы</b>"];
+    for (const rate of r.rates) {
+      if (rate.income === null || rate.outflow === null) {
+        lines.push(`За ${rate.window} дней: недостаточно записей`);
+        continue;
+      }
+      const delta = rate.income - rate.outflow;
+      lines.push(`За ${rate.days} дн.: поступило ${rub(rate.income)}, потрачено ${rub(rate.outflow)}`);
+      lines.push(delta > 0 ? `Поступления больше расходов на ${rub(delta)}.` : delta < 0 ? `Расходы больше поступлений на ${rub(-delta)}.` : "Поступления равны расходам.");
+      lines.push(`Обычные траты без платежей из плана: ≈ ${rub(rate.expense ?? 0)} в день.`);
+    }
+    lines.push("Разовые закупки входят в расходы; по категории нельзя определить, была ли покупка необходимой.");
+    blocks.push(lines);
+  }
   if (on.forecast) {
     const lines = [
       "🔮 <b>Прогноз</b>",
@@ -202,9 +221,18 @@ export function reportHtml(r: BalanceReport, chosen?: Partial<Sections>) {
         (p) => `• ${dateText(p.date)} · ${esc(p.name.slice(0, 60))} · ${rub(p.amount)}`,
       ),
     ]);
+  if (on.payments && r.credits.length)
+    blocks.push([
+      "🧾 <b>Кредиты и рассрочки</b>",
+      ...r.credits.flatMap((credit) => [
+        `${esc(credit.name.slice(0, 60))}: осталось по графику ${rub(credit.left)}, платежей ${credit.remaining}`,
+        ...credit.rows.map((row) => `• ${dateText(row.date)} · ${row.number}/${row.total} · ${rub(row.amount)}`),
+      ]),
+      "Остаток по сохранённому графику, не справка банка; показаны ближайшие неоплаченные строки.",
+    ]);
   if (on.rate || on.forecast)
     blocks.push([
-      "<i>Оценка по записям в приложении, а не по данным банка. Дни без записей считаются днями без трат; накопления в прогнозе не расходуются.</i>",
+      "<i>Оценка по записям в приложении, а не по данным банка. Доходы и расходы — только записанные операции, включая платежи из плана, без переводов между своими кошельками. Переводы из накоплений и сверки не считаются доходом. Дни без записей считаются днями без трат; накопления в прогнозе не расходуются.</i>",
     ]);
   return blocks
     .map((lines) => lines.join("\n"))
