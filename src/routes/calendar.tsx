@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { Shell, meta } from "@/components/Shell";
 import { PlanTabs } from "@/components/PlanTabs";
@@ -7,13 +7,13 @@ import { MethodBadge } from "@/components/Pickers";
 import { NewIncomeOn, PlanEventEditor } from "./incomes";
 import { NewPaymentOn } from "./payments";
 import { Minus, Plus } from "lucide-react";
-import { calc, dayKey, forecast, rub, type CalEvent, type State } from "@/lib/budget";
+import { calc, calendarEvents, dayKey, forecast, tomorrowPlan, rub, type CalEvent, type State } from "@/lib/budget";
 
 export const Route = createFileRoute("/calendar")({
   head: () =>
     meta(
-      "План на 45 дней — Бережный бюджет",
-      "Когда приходят деньги, когда уходят платежи и сколько будет свободно в день — на 30, 45 или 60 дней вперёд.",
+      "Календарь — Бережный бюджет",
+      "Календарь известных доходов и платежей. Ориентиры по датам, без произвольных отрезков.",
     ),
   component: () => (
     <Shell title="План" wide>
@@ -27,82 +27,14 @@ export const Route = createFileRoute("/calendar")({
   ),
 });
 
-const H_KEY = "berezhny-plan-horizon";
-const V_KEY = "berezhny-plan-view";
-const HORIZONS = [30, 45, 60, 120, 180] as const;
 const dm = (d: Date) =>
   d.toLocaleDateString("ru-RU", { day: "numeric", month: "long", weekday: "short" });
 
 function Calendar({ s }: { s: State }) {
-  const [horizon, setHorizon] = useState(45);
-  const [view, setView] = useState<"list" | "grid">("grid");
-  useEffect(() => {
-    const h = Number(localStorage.getItem(H_KEY));
-    if (HORIZONS.includes(h as 30)) setHorizon(h);
-    if (localStorage.getItem(V_KEY) === "list") setView("list");
-  }, []);
-  const pickH = (h: number) => {
-    setHorizon(h);
-    localStorage.setItem(H_KEY, String(h));
-  };
-  const pickV = (v: "list" | "grid") => {
-    setView(v);
-    localStorage.setItem(V_KEY, v);
-  };
-
-  if (!s.incomes.length && !s.obligations.length) return <EmptyPlan />;
-
-  return (
-    <div className="space-y-4">
-      <div
-        className="grid grid-cols-2 gap-1 rounded-full bg-secondary p-1 text-sm"
-        role="tablist"
-        aria-label="Вид плана"
-      >
-        {(
-          [
-            ["grid", "Календарь"],
-            ["list", "По выплатам"],
-          ] as const
-        ).map(([v, label]) => (
-          <button
-            key={v}
-            role="tab"
-            aria-selected={view === v}
-            onClick={() => pickV(v)}
-            className={`rounded-full py-2 ${view === v ? "bg-card text-foreground shadow-soft" : "text-muted-foreground"}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {view === "list" && (
-        <label className="flex items-center gap-1 font-display text-lg">
-          План на
-          <select
-            aria-label="Горизонт плана"
-            value={horizon}
-            onChange={(e) => pickH(Number(e.target.value))}
-            className="rounded-lg bg-secondary px-1.5 py-0.5 font-display text-lg"
-          >
-            {HORIZONS.map((h) => (
-              <option key={h} value={h}>
-                {h}
-              </option>
-            ))}
-          </select>{" "}
-          дней
-        </label>
-      )}
-      {view === "grid" ? (
-        <Grid s={s} />
-      ) : (
-        <div className="space-y-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0">
-          <Segments s={s} horizon={horizon} />
-        </div>
-      )}
-    </div>
-  );
+  return <div className="space-y-4">
+    {!s.incomes.length && !s.obligations.length && <EmptyPlan />}
+    <Grid s={s} />
+  </div>;
 }
 
 function EmptyPlan() {
@@ -223,69 +155,6 @@ function Row({ e, today, onOpen }: { e: CalEvent; today: string; onOpen?: (e: Ca
   );
 }
 
-function Segments({ s, horizon }: { s: State; horizon: number }) {
-  const [open, setOpen] = useState<CalEvent | null>(null);
-  const c = calc(s);
-  const segs = forecast(s, horizon);
-  const todayK = dayKey(new Date());
-  return (
-    <>
-      {segs.map((g, i) => {
-        const perDay = i === 0 ? c.afterSpread : g.perDay;
-        return (
-          <section key={dayKey(g.start)} className="rounded-2xl bg-card p-4 shadow-soft">
-            {g.incomes.length > 0 && (
-              <ul className="mb-3 space-y-2">
-                {g.incomes.map((e) => (
-                  <Row key={e.refId + dayKey(e.date)} e={e} today={todayK} onOpen={setOpen} />
-                ))}
-              </ul>
-            )}
-            <div className="flex items-baseline justify-between gap-2 border-b border-border pb-2">
-              <p className="text-xs text-muted-foreground">
-                {i === 0
-                  ? "Сейчас"
-                  : "С " +
-                    g.start.toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}{" "}
-                · {g.days} дн.
-              </p>
-              <p className="text-right text-sm">
-                <span className="font-display text-lg tabular-nums">{rub(perDay)}</span>
-                <span className="text-muted-foreground"> в день</span>
-                {g.open && i > 0 && (
-                  <span className="block text-xs text-muted-foreground">
-                    дальше доходов пока нет — расчёт до{" "}
-                    {g.end.toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}
-                  </span>
-                )}
-              </p>
-            </div>
-            {g.events.length === 0 ? (
-              <p className="pt-2 text-xs text-muted-foreground">Платежей нет</p>
-            ) : (
-              <ul className="space-y-2 pt-2">
-                {g.events.map((e) => (
-                  <Row key={e.refId + dayKey(e.date)} e={e} today={todayK} onOpen={setOpen} />
-                ))}
-              </ul>
-            )}
-            {g.gap > 0 && (
-              <p className="mt-3 rounded-xl bg-accent p-2.5 text-xs text-accent-foreground">
-                На платежи не хватает {rub(g.gap)}. Можно заранее перенести платёж во вкладке{" "}
-                <Link to="/payments" className="underline">
-                  Платежи
-                </Link>
-                .
-              </p>
-            )}
-          </section>
-        );
-      })}
-      <PlanEventEditor s={s} e={open} onClose={() => setOpen(null)} />
-    </>
-  );
-}
-
 const WD = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 
 export function monthCells(year: number, month: number): (Date | null)[] {
@@ -297,11 +166,13 @@ export function monthCells(year: number, month: number): (Date | null)[] {
 }
 
 const MAX_AHEAD = 6;
-const GRID_HORIZON = 200;
+const GRID_HORIZON = 220;
 
 function Grid({ s }: { s: State }) {
   const [open, setOpen] = useState<CalEvent | null>(null);
   const c = calc(s);
+  const tomorrow = tomorrowPlan(s);
+  const tomorrowK = dayKey(new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() + 1));
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const todayK = dayKey(today);
@@ -310,20 +181,21 @@ function Grid({ s }: { s: State }) {
   const [adding, setAdding] = useState<null | "income" | "payment">(null);
   const ym = new Date(today.getFullYear(), today.getMonth() + offset, 1);
   const lastOfMonth = new Date(ym.getFullYear(), ym.getMonth() + 1, 0);
-  const horizon = Math.max(GRID_HORIZON, Math.round((+lastOfMonth - +today) / 86400000) + 2);
-  const segs = forecast(s, horizon);
+  // Fixed calculation range, independent of the month being viewed.
+  const segs = forecast(s, GRID_HORIZON);
+  const events = calendarEvents(s, new Date(lastOfMonth.getFullYear(), lastOfMonth.getMonth() + 1, 1));
   const byDay = new Map<string, CalEvent[]>();
-  for (const g of segs)
-    for (const e of [...g.incomes, ...g.events]) {
+  for (const e of events) {
       const k = dayKey(e.date);
       byDay.set(k, [...(byDay.get(k) ?? []), e]);
     }
   const perDayOf = (d: Date) => {
-    const i = segs.findIndex((g) => +d >= +g.start && +d < +g.end);
-    const g = segs[i];
+    if (!c.hasIncomeDate) return null;
+    if (dayKey(d) === todayK) return Math.max(0, c.freeToday);
+    if (dayKey(d) === tomorrowK) return tomorrow.amount;
+    const g = segs.find((g) => !g.open && +d >= +g.start && +d < +g.end);
     if (!g) return null;
-    if (i > 0) return g.perDay;
-    return dayKey(d) === todayK ? Math.max(0, c.freeToday) : c.afterSpread;
+    return +d < +c.next.date ? c.afterSpread : g.perDay;
   };
   const days = monthCells(ym.getFullYear(), ym.getMonth());
   const selDate = days.find((d) => d && dayKey(d) === sel) ?? today;
@@ -425,16 +297,25 @@ function Grid({ s }: { s: State }) {
           </span>
         </div>
       </div>
-      <section className="rounded-2xl bg-card p-4 shadow-soft lg:sticky lg:top-4">
+      <section aria-label="Выбранный день" className="rounded-2xl bg-card p-4 shadow-soft lg:sticky lg:top-4">
         <div className="flex items-baseline justify-between gap-2 border-b border-border pb-2">
           <p className="text-sm">{sel === todayK ? "Сегодня" : dm(selDate)}</p>
           {pd !== null && (
             <p className="text-sm">
               <span className="font-display text-lg tabular-nums">{rub(pd)}</span>
-              <span className="text-muted-foreground"> в день</span>
+              <span className="text-muted-foreground"> {sel === todayK ? "сегодня свободно" : "ориентир"}</span>
             </p>
           )}
         </div>
+        {selDate >= today && (
+          <p className="pt-2 text-xs text-muted-foreground">
+            {pd !== null
+              ? sel === todayK ? "По текущему остатку и записанным тратам." : "Условная оценка по плану. Будущие доходы ещё не получены; новые траты и изменения плана изменят ориентир."
+              : sel === tomorrowK && tomorrow.reason === "income"
+                ? "Ожидается доход. Ориентир появится после подтверждения поступления."
+                : "Дневного прогноза нет: следующая дата дохода для этого периода не указана. Известные платежи остаются в календаре."}
+          </p>
+        )}
         {selDate < today ? (
           <p className="pt-2 text-xs text-muted-foreground">
             Этот день уже прошёл. Траты за него — в истории операций на главной.

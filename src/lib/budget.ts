@@ -805,6 +805,7 @@ export function calc(s: State, now = new Date()) {
     days > 1 ? Math.max(0, (rest - setAside) / (days - 1)) : 0;
   return {
     next,
+    hasIncomeDate: !!next.income || !!s.nextIncomeOverride,
     days,
     reserve,
     held,
@@ -828,6 +829,16 @@ export function calc(s: State, now = new Date()) {
     setAsideShort,
     todayKey: tk,
   };
+}
+
+/** Tomorrow's current-budget estimate; never adds an expected income before confirmation. */
+export function tomorrowPlan(s: State, now = new Date()) {
+  const c = calc(s, now);
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  if (!c.hasIncomeDate) return { amount: null, reason: "unknown" as const };
+  if (+startOfDay(c.next.date) === +tomorrow)
+    return { amount: null, reason: "income" as const };
+  return { amount: Math.max(0, calc(s, tomorrow).freeToday), reason: "estimate" as const };
 }
 
 // ---------- actions ----------
@@ -1105,15 +1116,10 @@ export interface CalSegment {
   incomes: CalEvent[];
   open: boolean;
 }
-/** chain «доход → платежи → доход» for the coming days with how much is free per day on each stretch */
-export function forecast(
-  s: State,
-  horizon = 45,
-  now = new Date(),
-  startMoney?: number,
-): CalSegment[] {
+/** Dated events only. The visible month never determines how money is divided. */
+export function calendarEvents(s: State, limit: Date, now = new Date()): CalEvent[] {
   const today = startOfDay(now);
-  const limit = new Date(+today + horizon * 86400000);
+  const horizon = Math.max(1, Math.ceil((+limit - +today) / 86400000));
   const ev: CalEvent[] = [];
   for (const inc of s.incomes) {
     const ack = s.incomeAck[inc.id];
@@ -1153,13 +1159,10 @@ export function forecast(
   }
   for (const o of paymentObligations(s)) {
     const first = obligationDue(o, now);
-    const dates = o.once
-      ? [first]
-      : [
-          first,
-          onDay(first.getFullYear(), first.getMonth() + 1, o.day),
-          onDay(first.getFullYear(), first.getMonth() + 2, o.day),
-        ];
+    const dates = o.once ? [first] : Array.from(
+      { length: Math.max(1, Math.ceil((+limit - +first) / (28 * 86400000)) + 1) },
+      (_, i) => i === 0 ? first : onDay(first.getFullYear(), first.getMonth() + i, o.day),
+    );
     dates.forEach((d, i) => {
       if (d >= limit) return;
       const left = i === 0 ? remainingPayment(s, o, d) : o.amount;
@@ -1175,7 +1178,25 @@ export function forecast(
       });
     });
   }
-  ev.sort((a, b) => +a.date - +b.date || (a.kind === "income" ? -1 : 1));
+  const seen = new Set<string>();
+  return ev.filter((e) => {
+    const key = e.kind + e.refId + dayKey(e.date);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).sort((a, b) => +a.date - +b.date || (a.kind === "income" ? -1 : 1));
+}
+
+/** chain «доход → платежи → доход» for the coming days with how much is free per day on each stretch */
+export function forecast(
+  s: State,
+  horizon = 45,
+  now = new Date(),
+  startMoney?: number,
+): CalSegment[] {
+  const today = startOfDay(now);
+  const limit = new Date(+today + horizon * 86400000);
+  const ev = calendarEvents(s, limit, now);
   const incs = ev.filter((e) => e.kind === "income");
   const ends = [...incs.map((e) => e.date), limit];
   // raw stretches between incomes
@@ -1216,8 +1237,9 @@ export function forecast(
       days = 0,
       rate = Infinity;
     for (let k = i; k < raw.length; k++) {
-      // the open tail (no known income after it) also has to be lived on, so it limits earlier
-      // stretches too — otherwise a short stretch right before it would «eat» the money
+      // An unknown tail is not a known period without income. Do not spread
+      // money over arbitrary empty days or let them constrain closed intervals.
+      if (!r.open && raw[k]!.open) break;
       cum -= raw[k]!.payments;
       days += raw[k]!.days;
       rate = Math.min(rate, cum / days);

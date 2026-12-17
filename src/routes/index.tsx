@@ -32,6 +32,7 @@ import {
   addTx,
   borrow,
   calc,
+  tomorrowPlan,
   cat,
   confirmIncome,
   coverFromCushion,
@@ -71,6 +72,7 @@ export const Route = createFileRoute("/")({
 
 function Today({ s }: { s: State }) {
   const c = calc(s);
+  const tomorrow = tomorrowPlan(s);
   const [dialog, setDialog] = useState<
     null | "expense" | "income" | "reconcile" | "pocket" | "reserve" | "savings" | "buy"
   >(null);
@@ -108,7 +110,7 @@ function Today({ s }: { s: State }) {
       return;
     setState((x) => ({ ...x, carryLog: { day: c.todayKey, norm: c.baseNorm, carry: c.carry } }));
   }, [s.dailyCarry, s.carryLog, c.todayKey, c.baseNorm, c.carry]);
-  const showOver = c.overspend > 0 && s.overspendHandled !== c.todayKey;
+  const showOver = c.hasIncomeDate && c.overspend > 0 && s.overspendHandled !== c.todayKey;
   const empty = s.txs.length === 0 && s.balance === 0;
 
   return (
@@ -118,22 +120,33 @@ function Today({ s }: { s: State }) {
         <section className="text-center">
           <p className="text-sm text-muted-foreground">Сегодня свободно</p>
           <p className="font-display text-[clamp(3.5rem,18vw,5.5rem)] leading-none tracking-tight text-foreground tabular-nums">
-            {rub(Math.max(0, c.freeToday))}
+            {c.hasIncomeDate ? rub(Math.max(0, c.freeToday)) : "—"}
           </p>
-          {c.carry >= 1 && (
+          <div aria-label="Ориентир на завтра" className="mt-3 text-sm">
+            {tomorrow.amount !== null ? (
+              <>
+                <p className="font-medium">Завтра ориентир ≈&nbsp;{rub(tomorrow.amount)}</p>
+                <p className="mt-1 text-xs text-muted-foreground">Если больше не&nbsp;тратить сегодня. Новые траты и&nbsp;изменения плана изменят сумму.</p>
+              </>
+            ) : (
+              <p className="text-muted-foreground">{tomorrow.reason === "income"
+                ? "Завтра ожидается доход — ориентир появится после подтверждения поступления."
+                : `Дата дохода не указана — дневного прогноза нет. На карте и наличными ${rub(c.total)}.`}</p>
+            )}
+          </div>
+          {c.hasIncomeDate && c.carry >= 1 && (
             <p className="mt-2 text-xs text-muted-foreground">
               норма {rub(c.baseNorm)} +&nbsp;{rub(c.carry)} с&nbsp;прошлых дней
             </p>
           )}
-          {c.days > 2 && c.week >= 1 && (
+          {c.hasIncomeDate && c.days > 2 && c.week >= 1 && (
             <p className="mt-1 text-xs text-muted-foreground">
-              на&nbsp;{Math.min(7, c.days)}&nbsp;дн. ≈&nbsp;{rub(c.week)} — можно спокойно
-              закупиться разом
+              На&nbsp;{Math.min(7, c.days)}&nbsp;дн. по&nbsp;текущему плану ≈&nbsp;{rub(c.week)}. Закупка разом уменьшит ориентиры следующих дней.
             </p>
           )}
           {c.spentToday > 0 && (
             <p className="mt-2 text-xs text-muted-foreground">
-              потрачено {rub(c.spentToday)} из {rub(c.dailyNorm)}
+              потрачено сегодня {rub(c.spentToday)}{c.hasIncomeDate ? ` из ориентира ${rub(c.dailyNorm)}` : ""}
             </p>
           )}
           {c.aheadHeld > 0 && c.shortfall === 0 && (
@@ -154,15 +167,12 @@ function Today({ s }: { s: State }) {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-sm text-foreground">
-                {c.days} {plural(c.days, "день", "дня", "дней")} до дохода ·{" "}
-                {c.next.date.toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}
+                {c.hasIncomeDate
+                  ? `${c.days} ${plural(c.days, "день", "дня", "дней")} до ожидаемого дохода · ${c.next.date.toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}`
+                  : "Календарь доходов и платежей"}
               </span>
               <span className="block text-xs text-muted-foreground">
-                {c.days > 1 ? (
-                  <>с завтрашнего дня — по {rub(c.afterSpread)} в день</>
-                ) : (
-                  <>завтра придёт доход</>
-                )}
+                {c.hasIncomeDate ? "Известные даты поступлений и платежей" : "Добавьте дату дохода, чтобы рассчитать дневной ориентир"}
               </span>
             </span>
             <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
