@@ -187,11 +187,9 @@ export function reportHtml(r: BalanceReport, chosen?: Partial<Sections>) {
         continue;
       }
       const delta = rate.income - rate.outflow;
-      lines.push(`За ${rate.days} дн.: поступило ${rub(rate.income)}, потрачено ${rub(rate.outflow)}`);
-      lines.push(delta > 0 ? `Поступления больше расходов на ${rub(delta)}.` : delta < 0 ? `Расходы больше поступлений на ${rub(-delta)}.` : "Поступления равны расходам.");
+      lines.push(`За ${rate.days} дн.: +${rub(rate.income)} / −${rub(rate.outflow)} · разница ${delta > 0 ? "+" : delta < 0 ? "−" : ""}${rub(Math.abs(delta))}`);
       lines.push(`Обычные траты без платежей из плана: ≈ ${rub(rate.expense ?? 0)} в день.`);
     }
-    lines.push("Разовые закупки входят в расходы; по категории нельзя определить, была ли покупка необходимой.");
     blocks.push(lines);
   }
   if (on.forecast) {
@@ -232,7 +230,9 @@ export function reportHtml(r: BalanceReport, chosen?: Partial<Sections>) {
     ]);
   if (on.rate || on.forecast)
     blocks.push([
-      "<i>Оценка по записям в приложении, а не по данным банка. Доходы и расходы — только записанные операции, включая платежи из плана, без переводов между своими кошельками. Переводы из накоплений и сверки не считаются доходом. Дни без записей считаются днями без трат; накопления в прогнозе не расходуются.</i>",
+      on.forecast
+        ? "<i>По записям в приложении. Прогноз — без новых поступлений и использования накоплений.</i>"
+        : "<i>По записям в приложении.</i>",
     ]);
   return blocks
     .map((lines) => lines.join("\n"))
