@@ -515,6 +515,7 @@ export function nextIncome(s: State, now = new Date()): { date: Date; income?: I
     return { date: parseKey(s.nextIncomeOverride) };
   let best: { date: Date; income?: Income } | null = null;
   for (const inc of s.incomes) {
+    if (inc.amount <= 0) continue;
     const d = incomeUpcoming(s, inc, now);
     if (d && (!best || d < best.date)) best = { date: d, income: inc };
   }
@@ -770,7 +771,7 @@ export function calc(s: State, now = new Date()) {
   const payGap = Math.max(0, reserve - pool); // payments not covered by money at all — the same number the Plan shows
   let dailyNorm = Math.max(0, (pool - held - laterHeld) / days);
   // if later payments need part of today's money (incomes ahead are too small), spend a bit less now
-  if (!s.nextIncomeOverride) {
+  if (!s.nextIncomeOverride && next.income) {
     const extra = Math.min(intervalExtra(s, now), Math.max(0, pool - held));
     const first = forecast(s, 60, now, pool - extra)[0];
     if (first && first.perDay + extra / days < dailyNorm)
@@ -805,7 +806,7 @@ export function calc(s: State, now = new Date()) {
     days > 1 ? Math.max(0, (rest - setAside) / (days - 1)) : 0;
   return {
     next,
-    hasIncomeDate: !!next.income || !!s.nextIncomeOverride,
+    hasIncomeDate: !!next.income || !!(s.nextIncomeOverride && safeKey(s.nextIncomeOverride) && parseKey(s.nextIncomeOverride) > today),
     days,
     reserve,
     held,
@@ -1147,7 +1148,7 @@ export function calendarEvents(s: State, limit: Date, now = new Date()): CalEven
       else if (m > today) dates.push(m);
     }
     for (const d of dates)
-      if (d > today && d <= limit)
+      if (d > today && d <= limit && (!ack || dayKey(d) > ack) && periodOf(d) !== inc.skip)
         ev.push({
           date: d,
           kind: "income",
@@ -1197,7 +1198,7 @@ export function forecast(
   const today = startOfDay(now);
   const limit = new Date(+today + horizon * 86400000);
   const ev = calendarEvents(s, limit, now);
-  const incs = ev.filter((e) => e.kind === "income");
+  const incs = ev.filter((e) => e.kind === "income" && e.amount > 0);
   const ends = [...incs.map((e) => e.date), limit];
   // raw stretches between incomes
   const raw: {
@@ -1222,7 +1223,7 @@ export function forecast(
       events: inSeg,
       incomes: incs.filter((e) => +e.date === +start),
       inAtEnd: incs.filter((e) => +e.date === +end).reduce((a, e) => a + e.amount, 0),
-      open: end === limit,
+      open: end === limit && !incs.some((e) => +e.date === +end),
     });
     if (end === limit) break;
     start = end;
@@ -1239,14 +1240,19 @@ export function forecast(
     for (let k = i; k < raw.length; k++) {
       // An unknown tail is not a known period without income. Do not spread
       // money over arbitrary empty days or let them constrain closed intervals.
-      if (!r.open && raw[k]!.open) break;
+      if (!r.open && raw[k]!.open) {
+        // Known payments still need money, but unknown empty days do not.
+        cum -= raw[k]!.payments;
+        if (days > 0) rate = Math.min(rate, cum / days);
+        break;
+      }
       cum -= raw[k]!.payments;
       days += raw[k]!.days;
       rate = Math.min(rate, cum / days);
       cum += raw[k]!.inAtEnd;
     }
     const left = money - r.payments;
-    const perDay = Math.max(0, Math.min(rate, left / r.days));
+    const perDay = r.open ? 0 : Math.max(0, Math.min(rate, left / r.days));
     segs.push({
       start: r.start,
       end: r.end,

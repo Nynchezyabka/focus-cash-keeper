@@ -75,6 +75,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import {
   calc,
+  tomorrowPlan,
   cat,
   forecast,
   GROUPS,
@@ -121,6 +122,9 @@ const KIND: Record<string, string> = {
 /** Facts of the budget the advisor must rely on — it never invents numbers. */
 function context(s: State, readable = false, need: FactNeeds = ALL_FACTS) {
   const c = calc(s);
+  const tomorrow = tomorrowPlan(s);
+  const tomorrowText = tomorrow.amount !== null ? `Завтра ориентир ≈ ${rub(tomorrow.amount)}, если больше не тратить сегодня. Это оценка, а не обещание.` : tomorrow.reason === "income" ? "Завтра ожидается доход — ориентир появится после подтверждения поступления." : "Дата дохода не указана — дневного прогноза нет.";
+  const todayText = c.hasIncomeDate ? `Свободно сегодня ${rub(Math.max(0, c.freeToday))}, дневной ориентир ${rub(c.dailyNorm)}.` : "Дневной ориентир не рассчитан: дата дохода не указана.";
   const cashflow = [7, 14].map((window) => {
     const r = spendingRate(s, window);
     return r.income === null || r.outflow === null ? `За ${window} дней недостаточно записей.` : `За ${r.days} полных дней: записанные поступления ${rub(r.income)}, все расходы ${rub(r.outflow)} (включая платежи и разовые закупки); разность ${rub(r.income - r.outflow)}. Переводы из накоплений и сверки не доход.`;
@@ -191,7 +195,7 @@ function context(s: State, readable = false, need: FactNeeds = ALL_FACTS) {
   if (readable)
     return [
       `Деньги сейчас: На карте ${rub(s.balance)}, наличными ${rub(s.cash ?? 0)}, всего ${rub(c.total)}.\nНакопления ${rub(s.cushion)}, из них наличными ${rub(s.cushionCash ?? 0)} — не входят в общий остаток.`,
-      `До ближайшего дохода: ${d(c.next.date)}, через ${c.days} дн.\nСвободно сегодня ${rub(Math.max(0, c.freeToday))}. Дневной ориентир ${rub(c.dailyNorm)}, с завтрашнего дня ${rub(c.afterSpread)} в день.\nСвободно до дохода ${rub(freeUntilIncome(c))}. Минимум на жизнь ${rub(c.minDaily)} в день.`,
+      `${c.hasIncomeDate ? `До ожидаемого дохода: ${d(c.next.date)}, через ${c.days} дн.` : "Дата дохода не указана."}\n${todayText} ${tomorrowText}\nДоступно вне резерва ${rub(freeUntilIncome(c))}. Минимум на жизнь ${rub(c.minDaily)} в день.`,
       `Отложено на платежи: ${rub(c.held)} из необходимых ${rub(c.reserve)}.${c.shortfall > 0 ? `\nНа платежи не хватает ${rub(c.payGap)}${c.shortfall !== c.payGap ? `; вместе с минимумом на жизнь — ${rub(c.shortfall)}` : ""}.` : ""}\n${resv}`,
       `Платежи: ${obl}`,
       `Плановые доходы: ${inc}`,
@@ -212,14 +216,14 @@ function context(s: State, readable = false, need: FactNeeds = ALL_FACTS) {
         })
         .join("\n")}`,
       `Подтверждённые предпочтения: ${s.advisorMemory?.join("\n") || "пока нет"}`,
-      `Прогноз на 180 дней: ${forecastText(s)}`,
+      `Прогноз по известным датам: ${forecastText(s)}`,
     ].join("\n\n");
   const out = `ТЕКУЩИЕ ФАКТЫ (собраны на устройстве ${new Date().toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}; единственный источник цифр, цифры из прошлых сообщений устарели):
 Сегодня ${d(new Date())}, ${new Date().toLocaleDateString("ru-RU", { weekday: "long", year: "numeric" })}. На карте ${rub(s.balance)}, наличными ${rub(s.cash ?? 0)}, всего ${rub(c.total)}.
 Накопления (в «всего» НЕ входят): ${rub(s.cushion)}, из них наличными ${rub(s.cushionCash ?? 0)}.
-Ближайший доход ${d(c.next.date)}, через ${c.days} дн.
+${c.hasIncomeDate ? `Ближайший ожидаемый доход ${d(c.next.date)}, через ${c.days} дн.` : "Дата следующего дохода не указана; условную дату внутреннего расчёта нельзя выдавать за выплату."}
 Нужно на обязательные платежи до дохода и накопление на дальние: ${rub(c.reserve)}; реально отложено ${rub(c.held)}${c.shortfall > 0 ? `, на платежи не хватает ${rub(c.payGap)}${c.shortfall !== c.payGap ? `, а вместе с минимумом на жизнь ${rub(c.minDaily)}/день — ${rub(c.shortfall)}` : ""}` : ""}.
-Свободно сегодня: ${rub(Math.max(0, c.freeToday))}, дневной ориентир ${rub(c.dailyNorm)}, с завтрашнего дня по ${rub(c.afterSpread)} в день.
+${todayText} ${tomorrowText}
 Сегодня потрачено (все траты дня, кроме оплаты плановых платежей): ${rub(c.spentToday)}${
     c.spentToday > 0
       ? ` — ${s.txs
@@ -235,7 +239,7 @@ function context(s: State, readable = false, need: FactNeeds = ALL_FACTS) {
       : ""
   }; из дневного ориентира ${rub(c.dailyNorm)}.
 Свободно до дохода всего (с учётом потраченного сегодня): ${rub(freeUntilIncome(c))}.
-КАК СКЛАДЫВАЕТСЯ: фактический остаток на карте и наличными ${rub(c.total)} − всё отложенное ${rub(c.setAside)} = ${rub(freeUntilIncome(c))} на жизнь до дохода. Сегодняшние траты уже списаны с остатка — не вычитай их второй раз. Накопления и будущие поступления в эту сумму не входят. Сегодняшний ориентир ${rub(c.dailyNorm)} включает разовый перенос ${rub(c.carry)}; его нельзя умножать на все дни. «С завтрашнего дня по ${rub(c.afterSpread)}» — текущий свободный остаток, делённый на оставшиеся после сегодня дни. Свободно на сегодня вечером: ${rub(Math.max(0, c.freeToday))}. Оценка на завтра условна: если больше не тратить сегодня; будущий доход ещё не получен. ${!c.next.income && !s.nextIncomeOverride ? "Дата ближайшего дохода не указана; дата расчёта условная, не обещанная выплата." : ""}
+КАК СКЛАДЫВАЕТСЯ: фактический остаток на карте и наличными ${rub(c.total)} − всё отложенное ${rub(c.setAside)} = ${rub(freeUntilIncome(c))} на жизнь до дохода. Сегодняшние траты уже списаны с остатка — не вычитай их второй раз. Накопления и будущие поступления в эту сумму не входят. Сегодняшний ориентир ${rub(c.dailyNorm)} включает разовый перенос ${rub(c.carry)}; его нельзя умножать на все дни. Новый завтрашний ориентир рассчитан теми же правилами, что на главной: ${tomorrowText} Не заменяй его делением свободных денег на дни и не обещай одинаковую норму во все следующие дни. ${!c.next.income && !s.nextIncomeOverride ? "Дата ближайшего дохода не указана; дата расчёта условная, не обещанная выплата." : ""}
 Что именно отложено сейчас: ${resv}.
 Платежи и их состояние (оплаченные уже списаны и не резервируются): ${obl}.
 Плановые доходы: ${inc}.
@@ -259,7 +263,7 @@ function context(s: State, readable = false, need: FactNeeds = ALL_FACTS) {
       .join("; ") || "не заданы"
   }.
 Минимум на жизнь: ${rub(c.minDaily)} в день.
-ПРОГНОЗ НА 180 ДНЕЙ (раздел «План», отрезки от дохода до дохода; дневной ориентир сглажен с учётом следующих отрезков, деньги на начало уже учитывают плановые траты на жизнь в предыдущих отрезках; не дели остаток самостоятельно):
+ПРОГНОЗ ПО ИЗВЕСТНЫМ ДАТАМ (расчёт только между известными доходами, без деления на неизвестный период после последнего дохода; будущие поступления ещё не получены; не дели остаток самостоятельно):
 ${forecastText(s)}`;
   const drop: [boolean, RegExp][] = [
     [
@@ -271,7 +275,7 @@ ${forecastText(s)}`;
     [!need.debts, /^(Кредиты и долги|Плата по сохранённым)/],
   ];
   let text = out;
-  if (!need.forecast) text = text.replace(/\nПРОГНОЗ НА 180 ДНЕЙ[\s\S]*$/, "");
+  if (!need.forecast) text = text.replace(/\nПРОГНОЗ ПО ИЗВЕСТНЫМ ДАТАМ[\s\S]*$/, "");
   return text
     .split("\n")
     .filter((l) => !drop.some(([off, re]) => off && re.test(l)))
@@ -279,8 +283,8 @@ ${forecastText(s)}`;
 }
 
 function forecastText(s: State) {
-  const segs = forecast(s, 180);
-  if (!segs.length) return "нет данных";
+  const segs = forecast(s, 400).filter((g) => !g.open);
+  if (!segs.length) return "Дата дохода не указана — дневного прогноза нет. Известные платежи доступны в календаре.";
   return segs
     .map((g, i) => {
       const inc = g.incomes.map((e) => `+${rub(e.amount)} ${e.name}`).join(", ");
@@ -290,7 +294,7 @@ function forecastText(s: State) {
           .join(", ") || "нет";
       return `${i + 1}) ${d(g.start)} – ${d(g.end)} (${g.days} дн.)${inc ? `, в начале приходит ${inc}` : ""}; деньги на начало ${rub(g.money)}; платежи: ${pays}; итого платежей ${rub(g.payments)}; свободно ≈ ${rub(g.perDay)} в день${g.gap > 0 ? `; НЕ ХВАТАЕТ ${rub(g.gap)}` : ""}.`;
     })
-    .join("\n");
+    .join("\n") + "\nПосле последней указанной даты дохода дневной прогноз неизвестен.";
 }
 
 const RULES = `Ты — помощник по личному бюджету в приложении «Бережный бюджет». Обращайся к человеку на «вы». Особенности человека смотри в поле «О себе», если оно есть. Отвечай простым живым русским языком без калек с английского, коротко (до 8 предложений или короткий список), тепло и без морали.
@@ -543,9 +547,10 @@ function Chat({ s }: { s: State }) {
   function recalc(i: number) {
     const q = [...msgs.slice(0, i)].reverse().find((m) => m.role === "user")?.content ?? "";
     const c = calc(s);
+    const tomorrow = tomorrowPlan(s);
     const out =
       precompute(s, q) ??
-      `Из ваших данных: сегодня свободно ${rub(Math.max(0, c.freeToday))} — это дневной ориентир ${rub(c.dailyNorm)} минус обычные траты сегодня ${rub(c.spentToday)}, а не весь остаток на счёте. Доступно вне резерва ${rub(freeUntilIncome(c))}: всего денег ${rub(c.total)} минус резерв ${rub(c.setAside)}. ${c.next.income || s.nextIncomeOverride ? `Оценка с завтрашнего дня — по ${rub(c.afterSpread)} до ${d(c.next.date)}, если больше не тратить сегодня; ожидаемый доход ещё не получен.` : "Дата следующего дохода не указана — надёжного ориентира до дохода нет."} Сегодняшние траты уже учтены в остатке.`;
+      `Из ваших данных: ${c.hasIncomeDate ? `сегодня свободно ${rub(Math.max(0, c.freeToday))} — это дневной ориентир ${rub(c.dailyNorm)} минус обычные траты сегодня ${rub(c.spentToday)}, а не весь остаток на счёте.` : "Дата следующего дохода не указана — дневной ориентир не рассчитан."} Доступно вне резерва ${rub(freeUntilIncome(c))}: всего денег ${rub(c.total)} минус резерв ${rub(c.setAside)}. ${c.next.income || s.nextIncomeOverride ? tomorrow.amount !== null ? `Завтра ориентир ≈ ${rub(tomorrow.amount)}, если больше не тратить сегодня.` : "Завтра ожидается доход — ориентир появится после подтверждения поступления." : "Дата следующего дохода не указана — надёжного ориентира до дохода нет."} Сегодняшние траты уже учтены в остатке.`;
     grew.current = true;
     setMsgs([
       ...msgs,

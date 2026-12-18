@@ -112,7 +112,7 @@ describe("recorded rates and conservative forecast", () => {
 describe("report section choices and formatting", () => {
   it("keeps today's daily amount distinct from the entire free balance and defaults savings off", async () => {
     const { reportHtml } = await import("@/lib/report");
-    const s = state();
+    const s = state({ nextIncomeOverride: "2026-12-22" });
     const r = makeBalanceReport(s, now);
     expect(r.today).toBe(calc(s, now).freeToday);
     expect(r.free).toBe(freeUntilIncome(calc(s, now)));

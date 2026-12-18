@@ -280,7 +280,7 @@ describe("calendar forecast", () => {
     expect(b!.incomes[0]!.name).toBe("Зарплата");
   });
 
-  it("a one-day stretch before a long gap without incomes does not get all the money", async () => {
+  it("a zero-amount entry does not create a one-day income interval", async () => {
     const { forecast } = await import("@/lib/budget");
     replaceState({
       ...base(),
@@ -292,7 +292,7 @@ describe("calendar forecast", () => {
       obligations: [],
     });
     const segs = forecast(getState(), 40, NOW);
-    const oneDay = segs.find((g) => g.days === 1)!;
-    expect(oneDay.perDay).toBeLessThan(5000);
+    expect(segs.some((g) => g.days === 1)).toBe(false);
+    expect(segs.filter((g) => !g.open).every((g) => g.days > 1)).toBe(true);
   });
 });

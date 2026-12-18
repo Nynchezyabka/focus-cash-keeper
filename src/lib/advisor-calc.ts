@@ -34,7 +34,8 @@ export interface PurchaseEval {
   perDayAfter: number;
   days: number;
   nextDate: Date;
-  verdict: "calm" | "tight" | "wait";
+  verdict: "calm" | "tight" | "wait" | "unknown";
+  hasIncomeDate: boolean;
 }
 /** Can I buy X now? Compares the price with what is free until the next income. */
 export function evaluatePurchase(s: State, price: number, now = new Date()): PurchaseEval {
@@ -42,10 +43,12 @@ export function evaluatePurchase(s: State, price: number, now = new Date()): Pur
   const untilIncome = freeUntilIncome(c);
   const after = untilIncome - price;
   const perDayAfter = after / c.days;
-  const verdict = after < 0 ? "wait" : perDayAfter < c.minDaily ? "tight" : "calm";
-  return { price, untilIncome, after, perDayAfter, days: c.days, nextDate: c.next.date, verdict };
+  const verdict = !c.hasIncomeDate ? "unknown" : after < 0 ? "wait" : perDayAfter < c.minDaily ? "tight" : "calm";
+  return { price, untilIncome, after, perDayAfter, days: c.days, nextDate: c.next.date, verdict, hasIncomeDate: c.hasIncomeDate };
 }
 export function purchaseText(e: PurchaseEval) {
+  if (!e.hasIncomeDate)
+    return `Покупка за ${rub(e.price)}: сейчас вне резерва ${rub(e.untilIncome)}, после покупки ${e.after < 0 ? `не хватает ${rub(-e.after)}` : `останется ${rub(e.after)}`}. Дата следующего дохода не указана — нельзя рассчитать дневной ориентир после покупки или обещать, что денег хватит.`;
   const v =
     e.verdict === "calm"
       ? "спокойно можно"
@@ -104,7 +107,7 @@ export function whatIf(s: State, ch: Change, now = new Date()): ScenarioRow[] {
   const a = forecast(s, 60, now),
     b = forecast(t, 60, now);
   const min = s.minDaily ?? 500;
-  return b.map((g, i) => ({
+  return b.filter((g) => !g.open).map((g, i) => ({
     period: `${d(g.start)} – ${d(g.end)}`,
     before: a[i]?.perDay ?? 0,
     after: g.perDay,
@@ -119,6 +122,7 @@ export function scenarioText(ch: Change, rows: ScenarioRow[]) {
       : ch.kind === "delay"
         ? `ближайший доход позже на ${ch.days} дн.`
         : `новый платёж ${rub(ch.amount)} ${ch.date}`;
+  if (!rows.length) return `Сценарий (${what}): следующая дата дохода не указана — дневной прогноз недоступен, план не меняется.`;
   return (
     `Сценарий (${what}), прикидка, план не меняется:\n| Период | было в день | станет в день |\n|---|---|---|\n` +
     rows
@@ -222,6 +226,7 @@ export function precompute(s: State, q: string, now = new Date()): string | null
   const day = spendDay(t, now);
   if (day && /(потратить|потрачу|купить|куплю|отдам)/.test(t) && n > 0) {
     const e = evaluatePurchase(s, n, now);
+    if (!e.hasIncomeDate) return purchaseText(e);
     if (+day >= +e.nextDate)
       return `Трата ${rub(n)} ${d(day)} придётся уже после ближайшего дохода (${d(e.nextDate)}) — она пойдёт из следующего периода, текущее «свободно» не меняется.`;
     return `Если потратить ${d(day)}: ` + purchaseText(e);

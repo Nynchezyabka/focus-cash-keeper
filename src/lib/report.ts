@@ -16,7 +16,7 @@ export interface BalanceReport {
   paymentShortfall: number;
   credits: { name: string; left: number; remaining: number; rows: { date: string; amount: number; number: number; total: number }[] }[];
   /** «Сегодня свободно» from the main screen; negative when today went over the daily amount. */
-  today: number;
+  today: number | null;
   savings: number | null;
   rates: { window: number; days: number; expense: number | null; net: number | null; income: number | null; outflow: number | null }[];
   nextDate: string | null;
@@ -73,7 +73,7 @@ export function makeBalanceReport(
     .sort((a, b) => +a.date - +b.date)
     .map((e) => ({ date: dayKey(e.date), name: e.name, amount: e.amount }));
   const next = c.next.income;
-  const nextDate = next ? dayKey(c.next.date) : null;
+  const nextDate = c.hasIncomeDate ? dayKey(c.next.date) : null;
   let zeroDate: string | null = c.total <= 0 ? dayKey(now) : null;
   let enough: boolean | null = null;
   if (rate != null) {
@@ -107,12 +107,12 @@ export function makeBalanceReport(
           .filter((r) => r.amount > 0).slice(0, 3),
       };
     }).filter((o) => o.left > 0).slice(0, 3),
-    today: c.freeToday,
+    today: c.hasIncomeDate ? c.freeToday : null,
     savings: includeSavings ? s.cushion : null,
     rates,
     nextDate,
     nextAmount: next?.amount ?? null,
-    daysToIncome: next ? c.days : null,
+    daysToIncome: c.hasIncomeDate ? c.days : null,
     zeroDate,
     enough,
     payments: payments
@@ -162,7 +162,7 @@ export function reportHtml(r: BalanceReport, chosen?: Partial<Sections>) {
   ];
   if (on.free) {
     const lines = [
-      r.today >= 0
+      r.today === null ? "Дневной ориентир не рассчитан: дата дохода не указана." : r.today >= 0
         ? `💚 <b>Свободно сегодня: ${rub(r.today)}</b>`
         : `💚 <b>Свободно сегодня: 0 ₽</b> (сверх дневной суммы ${rub(-r.today)})`,
       `Доступно на жизнь${r.nextDate ? " до " + dateText(r.nextDate) : " вне резерва"}: ${rub(r.free)}`,
@@ -198,7 +198,7 @@ export function reportHtml(r: BalanceReport, chosen?: Partial<Sections>) {
     const lines = [
       "🔮 <b>Прогноз</b>",
       r.nextDate
-        ? `Доход в плане ${dateText(r.nextDate)}: ${rub(r.nextAmount ?? 0)} (ожидаемый, ещё не получен)`
+        ? `Доход в плане ${dateText(r.nextDate)}: ${r.nextAmount === null ? "сумма не указана" : rub(r.nextAmount)} (ожидаемый, ещё не получен)`
         : "Ближайший доход не задан.",
       r.zeroDate
         ? `Без новых поступлений при темпе за 14 дней деньги закончатся примерно ${dateText(r.zeroDate)}.`

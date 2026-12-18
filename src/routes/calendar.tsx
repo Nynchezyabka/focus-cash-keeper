@@ -166,7 +166,7 @@ export function monthCells(year: number, month: number): (Date | null)[] {
 }
 
 const MAX_AHEAD = 6;
-const GRID_HORIZON = 220;
+const GRID_HORIZON = 400;
 
 function Grid({ s }: { s: State }) {
   const [open, setOpen] = useState<CalEvent | null>(null);

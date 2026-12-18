@@ -67,8 +67,7 @@ export function WeekSummary({ s }: { s: State }) {
             </p>
           )}
           <p className="border-t border-border pt-2 text-xs text-muted-foreground">
-            До дохода {c.next.date.toLocaleDateString("ru-RU", { day: "numeric", month: "short" })}:
-            ориентир {rub(c.dailyNorm)} в день.
+            {c.hasIncomeDate ? <>До ожидаемого дохода {c.next.date.toLocaleDateString("ru-RU", { day: "numeric", month: "short" })}: ориентир {rub(c.dailyNorm)} в день.</> : "Дата дохода не указана — дневного прогноза нет."}
           </p>
           {w.upcoming.length > 0 && (
             <div className="border-t border-border pt-2">
