@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 
 const TABS = [
-  { to: "/calendar", label: "График" },
+  { to: "/calendar", label: "Календарь" },
   { to: "/payments", label: "Платежи" },
   { to: "/incomes", label: "Доходы" },
 ] as const;
