@@ -6,7 +6,16 @@ import {
   resolveSections,
   type Sections,
 } from "@/lib/report";
-import { TgError, botInfo, findChats, sendMessage, type Bot, type Chat } from "@/lib/telegram";
+import {
+  TgError,
+  botInfo,
+  chatInfo,
+  findChats,
+  sendMessage,
+  tokenIn,
+  type Bot,
+  type Chat,
+} from "@/lib/telegram";
 
 // Its own key, outside the budget: the bot token never reaches export, device sync, the vault or family data.
 const KEY = "berezhny-reports-v2";
@@ -68,6 +77,7 @@ const TEXTS: Record<string, string> = {
   "tg-rejected": "Telegram не принял сообщение. Повторите позже или скопируйте сводку.",
   "report-no-bot": "Бот не подключён. Вставьте токен из @BotFather.",
   "report-no-recipients": "Отметьте хотя бы одного получателя.",
+  "report-chat-id": "Номер чата — только цифры; у групп перед ними стоит минус.",
 };
 export function reportError(e: unknown) {
   const code = e instanceof Error ? e.message : "";
@@ -77,7 +87,7 @@ export function reportError(e: unknown) {
   );
 }
 export async function connectBot(input: string) {
-  const token = input.trim();
+  const token = tokenIn(input);
   const bot = await botInfo(token);
   const { sections } = reportSettings();
   storeReportSettings({ ...(sections ? { sections } : {}), token, bot, chats: [] });
@@ -99,6 +109,22 @@ export async function loadChats() {
     error: "",
   });
   return found.length;
+}
+/** Adds a recipient by chat number and turns it on; Telegram confirms the bot can write there. */
+export async function addChat(input: string) {
+  const settings = reportSettings();
+  if (!settings.token) throw new Error("report-no-bot");
+  const text = input.trim();
+  const id = Number(text);
+  if (!/^-?\d{1,16}$/.test(text) || !Number.isSafeInteger(id)) throw new Error("report-chat-id");
+  const chat = await chatInfo(settings.token, id);
+  const current = reportSettings();
+  if (current.token !== settings.token) return;
+  storeReportSettings({
+    ...current,
+    chats: [...(current.chats ?? []).filter((c) => c.id !== id), { ...chat, on: true }],
+    error: "",
+  });
 }
 export function chooseRecipient(id: number, on: boolean) {
   const settings = reportSettings();

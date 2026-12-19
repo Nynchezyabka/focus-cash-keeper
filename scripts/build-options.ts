@@ -2,6 +2,7 @@
 export const PUBLIC_PAGES = [
   "/", "/settings", "/advisor", "/analytics", "/calendar", "/categories",
   "/devices", "/family", "/feedback", "/help", "/incomes", "/payments",
+  "/reports",
 ];
 
 export function buildOptions(env: Record<string, string | undefined>) {

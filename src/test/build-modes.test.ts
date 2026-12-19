@@ -14,13 +14,13 @@ describe("hosting build modes", () => {
   it("honors the alternative server preset", () => {
     expect(buildOptions({ SERVER_PRESET: "node-server" }).prerender.enabled).toBe(false);
   });
-  it.each([{}, { NITRO_PRESET: "cloudflare-module" }])("renders all 12 static documents with %j", (env) => {
+  it.each([{}, { NITRO_PRESET: "cloudflare-module" }])("renders all 13 static documents with %j", (env) => {
     const options = buildOptions(env);
     expect(options.prerender.enabled).toBe(true);
     expect(options.prerender.failOnError).toBe(true);
     expect(options.prerender.retryCount).toBe(0);
     expect(options.pages.map((page) => page.path)).toEqual(PUBLIC_PAGES);
-    expect(options.pages).toHaveLength(12);
+    expect(options.pages).toHaveLength(13);
   });
   it("finishes when the full build completes", async () => {
     await expect(runBuild(async () => undefined)).resolves.toBeUndefined();

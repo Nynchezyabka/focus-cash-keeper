@@ -26,6 +26,8 @@ import {
   MoreHorizontal,
   Copy,
   ListChecks,
+  Pencil,
+  RotateCw,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -360,12 +362,15 @@ function Advisor() {
   );
 }
 
+const SHOT_MARK = "\n📷 скриншот";
+
 function Chat({ s }: { s: State }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [report, setReport] = useState<{ q: string; a: string } | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const lastShot = useRef<{ at: number; shot: NonNullable<typeof img> } | null>(null);
   const [panel, setPanel] = useState<"" | "rules" | "facts" | "memory">("");
   const [about, setAbout] = useState(s.advisorAbout ?? "");
   const [loans, setLoans] = useState(s.advisorLoans ?? "");
@@ -459,6 +464,21 @@ function Chat({ s }: { s: State }) {
     return undefined;
   }, [msgs, ready]);
 
+  /** Asks the same question again in place of the answer that followed it. */
+  function retry(i: number) {
+    const asked = msgs[i];
+    if (!asked || asked.role !== "user" || busy) return;
+    const q = asked.content.replace(SHOT_MARK, "");
+    const shot = lastShot.current?.at === i ? lastShot.current.shot : null;
+    if (asked.content.endsWith(SHOT_MARK) && !shot) {
+      // The picture is not kept in the saved chat, so the person attaches it again.
+      setText(q);
+      toast("Скриншот не сохранился — прикрепите его снова и отправьте");
+      return;
+    }
+    void send(q, msgs.slice(0, i), shot);
+  }
+
   async function send(q: string, base: Msg[] = msgs, shot = img) {
     if ((!q.trim() && !shot) || busy) return;
     const pre = q.trim() ? precompute(s, q) : null;
@@ -490,8 +510,9 @@ function Chat({ s }: { s: State }) {
       (setText(""), localStorage.removeItem(DKEY));
       return;
     }
-    const content = (q.trim() || "Посмотри скриншот") + (shot ? "\n📷 скриншот" : "");
+    const content = (q.trim() || "Посмотри скриншот") + (shot ? SHOT_MARK : "");
     const next: Msg[] = [...base, { role: "user", content }];
+    lastShot.current = shot ? { at: base.length, shot } : null;
     grew.current = true;
     setMsgs(next);
     (setText(""), localStorage.removeItem(DKEY));
@@ -774,10 +795,7 @@ function Chat({ s }: { s: State }) {
         {msgs.map((m, i) => {
           if (m.role === "user")
             return (
-              <div
-                key={i}
-                className={`relative whitespace-pre-wrap rounded-2xl bg-primary p-3 text-sm text-primary-foreground ${selecting ? "ml-10" : "ml-8"}`}
-              >
+              <div key={i} className={`relative ${selecting ? "ml-10" : "ml-8"}`}>
                 {selecting && (
                   <Checkbox
                     aria-label={`Выбрать сообщение ${i + 1}`}
@@ -786,10 +804,45 @@ function Chat({ s }: { s: State }) {
                     className="absolute -left-9 top-3"
                   />
                 )}
-                {m.content}
+                <div className="whitespace-pre-wrap rounded-2xl bg-primary p-3 text-sm text-primary-foreground">
+                  {m.content}
+                </div>
+                {!selecting && (
+                  <div className="flex justify-end text-muted-foreground">
+                    <button
+                      type="button"
+                      aria-label="Скопировать вопрос"
+                      title="Скопировать"
+                      className="grid h-8 w-8 place-items-center rounded-full hover:text-foreground"
+                      onClick={() => {
+                        void navigator.clipboard
+                          ?.writeText(m.content.replace(SHOT_MARK, ""))
+                          .then(() => toast("Скопировано"));
+                      }}
+                    >
+                      <Copy className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Изменить вопрос"
+                      title="Изменить и отправить заново"
+                      className="grid h-8 w-8 place-items-center rounded-full hover:text-foreground"
+                      onClick={() => {
+                        const q = m.content.replace(SHOT_MARK, "");
+                        setText(q);
+                        localStorage.setItem(DKEY, q);
+                      }}
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
               </div>
             );
           const { clean, actions } = parseActions(m.content);
+          // Only the latest answer can be asked again: repeating an older one would drop what came after it.
+          const canRetry =
+            !selecting && !busy && i === msgs.length - 1 && msgs[i - 1]?.role === "user";
           return (
             <div key={i} className={`relative mr-4 space-y-2 ${selecting ? "ml-10" : ""}`}>
               {selecting && (
@@ -800,7 +853,20 @@ function Chat({ s }: { s: State }) {
                   className="absolute -left-9 top-3"
                 />
               )}
-              <div className="md relative overflow-x-auto rounded-2xl bg-card p-3 pr-9 text-sm">
+              <div
+                className={`md relative overflow-x-auto rounded-2xl bg-card p-3 text-sm ${canRetry ? "pr-[4.25rem]" : "pr-9"}`}
+              >
+                {canRetry && (
+                  <button
+                    type="button"
+                    aria-label="Повторить ответ"
+                    title="Спросить ещё раз"
+                    className="absolute right-9 top-1 grid h-8 w-8 place-items-center rounded-full text-muted-foreground hover:text-foreground"
+                    onClick={() => retry(i - 1)}
+                  >
+                    <RotateCw className="h-4 w-4" />
+                  </button>
+                )}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <button
@@ -917,7 +983,16 @@ function Chat({ s }: { s: State }) {
         })}
         <ReportDialog data={report} onClose={() => setReport(null)} />
         {busy && <ThinkingNote />}
-        {err && <p className="rounded-2xl bg-accent p-3 text-sm text-accent-foreground">{err}</p>}
+        {err && (
+          <div className="space-y-2 rounded-2xl bg-accent p-3 text-sm text-accent-foreground">
+            <p>{err}</p>
+            {!busy && msgs[msgs.length - 1]?.role === "user" && (
+              <Button size="sm" variant="secondary" onClick={() => retry(msgs.length - 1)}>
+                <RotateCw /> Повторить вопрос
+              </Button>
+            )}
+          </div>
+        )}
         <div ref={end} />
       </div>
 

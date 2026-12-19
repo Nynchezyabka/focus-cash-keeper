@@ -87,6 +87,21 @@ interface Update {
     };
   };
 }
+type ChatFields = NonNullable<NonNullable<Update["message"]>["chat"]>;
+const chatName = (chat: ChatFields) =>
+  (
+    chat.title ??
+    ([chat.first_name, chat.last_name].filter(Boolean).join(" ") ||
+      (chat.username ? "@" + chat.username : "Без имени"))
+  ).slice(0, 60);
+/** The token inside whatever was pasted: BotFather's whole message is a common paste on a phone. */
+export const tokenIn = (pasted: string) =>
+  pasted.match(/\d{5,15}:[A-Za-z0-9_-]{30,60}/)?.[0] ?? pasted.trim();
+/** One chat by its number: lets a second device reuse a recipient without waiting for a new message. */
+export async function chatInfo(token: string, id: number): Promise<Chat> {
+  const chat = await call<ChatFields>(token, "getChat", { chat_id: String(id) });
+  return { id, name: chatName(chat) };
+}
 /** People and groups that wrote to the bot recently. One request on a button press, never in the background. */
 export async function findChats(token: string): Promise<Chat[]> {
   const read = () =>
@@ -112,11 +127,7 @@ export async function findChats(token: string): Promise<Chat[]> {
   for (const update of updates) {
     const chat = update.message?.chat;
     if (typeof chat?.id !== "number") continue;
-    const name =
-      chat.title ??
-      ([chat.first_name, chat.last_name].filter(Boolean).join(" ") ||
-        (chat.username ? "@" + chat.username : "Без имени"));
-    chats.set(chat.id, { id: chat.id, name: name.slice(0, 60) });
+    chats.set(chat.id, { id: chat.id, name: chatName(chat) });
   }
   return [...chats.values()];
 }

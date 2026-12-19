@@ -172,9 +172,14 @@ export function reportHtml(r: BalanceReport, chosen?: Partial<Sections>) {
   const money: string[] = [];
   if (on.balance) money.push(`💳 Всего на карте и наличными: ${rub(r.balance)}`);
   if (on.setAside) {
-    money.push(`🔒 В резерве: ${rub(r.setAside)}`);
-    money.push(`На запланированные платежи и покупки: ${rub(r.paymentReserve)}`);
-    if (r.laterReserve > 0) money.push(`На следующие дни сверх дневного ориентира: ${rub(r.laterReserve)}`);
+    // One line when the whole reserve is for planned payments; a breakdown only when there is something to break down.
+    if (r.laterReserve > 0 && r.paymentReserve > 0) {
+      money.push(`🔒 В резерве: ${rub(r.setAside)}`);
+      money.push(`• на платежи и покупки по плану: ${rub(r.paymentReserve)}`);
+      money.push(`• на следующие дни сверх дневного ориентира: ${rub(r.laterReserve)}`);
+    } else if (r.laterReserve > 0)
+      money.push(`🔒 В резерве на следующие дни сверх дневного ориентира: ${rub(r.setAside)}`);
+    else money.push(`🔒 В резерве на платежи и покупки по плану: ${rub(r.setAside)}`);
     if (r.paymentShortfall > 0) money.push(`До ближайшего дохода не зарезервировано на платежи: ${rub(r.paymentShortfall)} (с учётом минимума на жизнь).`);
   }
   if (on.savings && r.savings !== null) money.push(`🏦 Накопления отдельно: ${rub(r.savings)}`);

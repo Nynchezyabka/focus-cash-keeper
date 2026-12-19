@@ -119,6 +119,16 @@ describe("report section choices and formatting", () => {
     expect(reportHtml(r)).toContain("<b>Свободно сегодня:");
     expect(reportText(r)).not.toContain("Накопления отдельно");
   });
+  it("names the reserve once when all of it is for planned payments, and breaks it down only when mixed", async () => {
+    const base = makeBalanceReport(state(), now, false);
+    const one = reportText({ ...base, setAside: 4107, paymentReserve: 4107, laterReserve: 0 });
+    expect(one.match(/4[\s\u00a0]107/g)).toHaveLength(1);
+    expect(one).toMatch(/В резерве на[\s\u00a0]платежи и[\s\u00a0]покупки по[\s\u00a0]плану: 4[\s\u00a0]107/);
+    const mixed = reportText({ ...base, setAside: 10000, paymentReserve: 4107, laterReserve: 5893 });
+    expect(mixed).toMatch(/В резерве: 10[\s\u00a0]000/);
+    expect(mixed).toMatch(/• на[\s\u00a0]платежи и[\s\u00a0]покупки по[\s\u00a0]плану: 4[\s\u00a0]107/);
+    expect(mixed).toMatch(/• на[\s\u00a0]следующие дни сверх дневного ориентира: 5[\s\u00a0]893/);
+  });
   it("each disabled section is absent from plain text and formatting, while other sections stay", async () => {
     const { reportHtml, SECTIONS } = await import("@/lib/report");
     const r = makeBalanceReport(

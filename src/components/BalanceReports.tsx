@@ -1,5 +1,5 @@
-import { useState, useSyncExternalStore } from "react";
-import { Copy, Send } from "lucide-react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { Check, Copy, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { makeBalanceReport, reportText, resolveSections, SECTIONS, shareLink } from "@/lib/report";
 import {
+  addChat,
   chooseRecipient,
   connectBot,
   disconnectBot,
@@ -21,17 +22,48 @@ import {
 import { maskToken } from "@/lib/telegram";
 import type { State } from "@/lib/budget";
 
+/** A numbered setup step that shows at a glance whether it is already done. */
+function Step({
+  n,
+  done,
+  title,
+  children,
+}: {
+  n: number;
+  done: boolean;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <li aria-label={`Шаг ${n}. ${title}${done ? " — готово" : ""}`} className="flex gap-3">
+      <span
+        aria-hidden
+        className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-medium ${done ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}
+      >
+        {done ? <Check className="h-3.5 w-3.5" /> : n}
+      </span>
+      <div className="min-w-0 flex-1 space-y-2">
+        <h3 className="text-sm font-medium">{title}</h3>
+        {children}
+      </div>
+    </li>
+  );
+}
+
 export function BalanceReports({ s }: { s: State }) {
   const settings = useSyncExternalStore(watchReports, reportSettings, emptyReports);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState(false);
-  const [setup, setSetup] = useState(false);
   const [token, setToken] = useState("");
+  const [chatId, setChatId] = useState("");
   const sections = resolveSections(settings.sections);
   const report = makeBalanceReport(s, new Date(), sections.savings);
   const text = reportText(report, sections);
-  const ready = !!settings.token && !!settings.chats?.some((c) => c.on);
+  const chats = settings.chats ?? [];
+  const chosen = chats.some((c) => c.on);
+  const ready = !!settings.token && chosen;
+  const botLink = settings.bot?.username ? `https://t.me/${settings.bot.username}` : "";
   const canSend =
     !s.demo && !!(s.balance || s.cash || s.txs.length || s.incomes.length || s.obligations.length);
   const run = async (action: () => Promise<unknown>) => {
@@ -45,244 +77,323 @@ export function BalanceReports({ s }: { s: State }) {
       setBusy(false);
     }
   };
-  return (
-    <section aria-label="Сводка баланса" className="space-y-3 rounded-2xl bg-card p-4 shadow-soft">
-      <h2 className="text-base font-medium">Сводка баланса</h2>
-      <p className="text-sm text-muted-foreground">
-        Деньги, резерв, поступления и&nbsp;расходы, прогноз. Выберите чат в&nbsp;Telegram и&nbsp;отправьте сводку —
-        без подключения бота.
-      </p>
-      <Button variant="secondary" onClick={() => setPreview(!preview)}>
-        {preview ? "Скрыть сводку" : "Посмотреть сводку"}
-      </Button>
-      {preview && (
-        <div
-          aria-label="Текст сводки"
-          className="max-h-96 overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-border p-3 text-sm"
-        >
-          {text}
-        </div>
-      )}
-      <details>
-        <summary className="cursor-pointer text-sm">Что показывать в&nbsp;сводке</summary>
-        <div className="grid grid-cols-1 gap-3 pt-3 sm:grid-cols-2">
-          {SECTIONS.map(([key, label]) => (
-            <label key={key} className="flex items-center gap-2 text-sm">
-              <Checkbox
-                checked={sections[key]}
-                onCheckedChange={(v) =>
-                  storeReportSettings({ ...settings, sections: { ...sections, [key]: v === true } })
-                }
-              />
-              {label}
-            </label>
-          ))}
-        </div>
-      </details>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          disabled={!canSend}
-          onClick={() =>
-            window.open(shareLink(text, location.origin), "_blank", "noopener,noreferrer")
-          }
-        >
-          <Send />
-          Отправить в Telegram
-        </Button>
-        <Button
-          variant="ghost"
-          onClick={() =>
-            void navigator.clipboard
-              .writeText(text)
-              .then(() => toast("Сводка скопирована"))
-              .catch(() => {
-                setPreview(true);
-                setError("Выделите и скопируйте текст сводки вручную.");
-              })
-          }
-        >
-          <Copy />
-          Скопировать сводку
-        </Button>
-      </div>
-      {!canSend && (
-        <p className="text-xs text-muted-foreground">
-          Демо и&nbsp;пустой бюджет не&nbsp;отправляются.
-        </p>
-      )}
-      <details
-        open={setup}
-        onToggle={(e) => setSetup(e.currentTarget.open)}
-        className="rounded-xl border border-border p-3"
+  const tokenField = (
+    <>
+      <Input
+        type="password"
+        autoComplete="off"
+        spellCheck={false}
+        aria-label="Токен бота"
+        value={token}
+        onChange={(e) => setToken(e.target.value)}
+        placeholder="Вставьте токен из @BotFather"
+      />
+      <Button
+        variant="secondary"
+        disabled={busy || !token.trim()}
+        onClick={() =>
+          void run(async () => {
+            await connectBot(token);
+            setToken("");
+            toast("Бот подключён");
+          })
+        }
       >
-        <summary className="cursor-pointer text-sm font-medium">
-          {ready ? "Свой бот подключён — настройки" : "Свой бот — необязательно"}
-        </summary>
-        <div className="space-y-3 pt-3">
-          <p className="text-sm text-muted-foreground">
-            Для автоматической отправки при открытии приложения. Всё подключается только
-            на&nbsp;этом устройстве.
-          </p>
-          <ol className="space-y-2 text-sm">
-            <li>
-              1. Создайте бота в&nbsp;
-              <a
-                href="https://t.me/BotFather"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline"
-              >
-                @BotFather
-              </a>{" "}
-              командой /newbot и&nbsp;вставьте токен.
-            </li>
-            <li>2. Каждый получатель открывает вашего бота и&nbsp;пишет /start.</li>
-            <li>3. Нажмите «Найти чат».</li>
-            <li>4. Отметьте получателей.</li>
-          </ol>
-          {settings.token && (
-            <p className="text-sm break-words">
-              {settings.bot?.name ?? "Бот"} · {maskToken(settings.token)}
-            </p>
-          )}
-          <label className="block space-y-1 text-sm">
-            <span>{settings.token ? "Заменить токен бота" : "Токен бота"}</span>
-            <Input
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              placeholder="Вставьте токен из @BotFather"
-            />
-          </label>
-          <p className="text-xs text-muted-foreground">
-            Токен хранится только на&nbsp;этом телефоне или компьютере; при потере устройства
-            замените его в&nbsp;@BotFather командой /revoke.
-          </p>
-          <p className="text-xs text-muted-foreground">
-            Сводка приходит в&nbsp;Telegram обычным текстом — это не&nbsp;зашифрованный сейф.
-          </p>
+        {settings.token ? "Заменить бота" : "Подключить бота"}
+      </Button>
+    </>
+  );
+  return (
+    <div className="space-y-4">
+      <section aria-label="Сводка баланса" className="space-y-3 rounded-2xl bg-card p-4 shadow-soft">
+        <h2 className="text-base font-medium">Отправить самой</h2>
+        <p className="text-sm text-muted-foreground">
+          Настройка не&nbsp;нужна: нажмите кнопку, выберите чат в&nbsp;Telegram и&nbsp;подтвердите
+          отправку.
+        </p>
+        <div className="flex flex-wrap gap-2">
           <Button
-            variant="secondary"
-            disabled={busy || !token.trim()}
+            disabled={!canSend}
             onClick={() =>
-              void run(async () => {
-                await connectBot(token);
-                setToken("");
-                toast("Бот подключён. Теперь напишите ему /start.");
-              })
+              window.open(shareLink(text, location.origin), "_blank", "noopener,noreferrer")
             }
           >
-            {settings.token ? "Заменить бота" : "Подключить бота"}
+            <Send />
+            Отправить в Telegram
           </Button>
-          {settings.token && (
-            <>
-              {settings.bot?.username && (
-                <Button variant="ghost" asChild>
+          <Button
+            variant="ghost"
+            onClick={() =>
+              void navigator.clipboard
+                .writeText(text)
+                .then(() => toast("Сводка скопирована"))
+                .catch(() => {
+                  setPreview(true);
+                  setError("Выделите и скопируйте текст сводки вручную.");
+                })
+            }
+          >
+            <Copy />
+            Скопировать
+          </Button>
+        </div>
+        {!canSend && (
+          <p className="text-xs text-muted-foreground">
+            Демо и&nbsp;пустой бюджет не&nbsp;отправляются.
+          </p>
+        )}
+        <Button variant="secondary" onClick={() => setPreview(!preview)}>
+          {preview ? "Скрыть сводку" : "Посмотреть сводку"}
+        </Button>
+        {preview && (
+          <div
+            aria-label="Текст сводки"
+            className="max-h-96 overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-border p-3 text-sm"
+          >
+            {text}
+          </div>
+        )}
+        <details>
+          <summary className="cursor-pointer text-sm">Что показывать в&nbsp;сводке</summary>
+          <div className="grid grid-cols-1 gap-3 pt-3 sm:grid-cols-2">
+            {SECTIONS.map(([key, label]) => (
+              <label key={key} className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={sections[key]}
+                  onCheckedChange={(v) =>
+                    storeReportSettings({
+                      ...settings,
+                      sections: { ...sections, [key]: v === true },
+                    })
+                  }
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+        </details>
+      </section>
+
+      <section
+        aria-label="Отправка через своего бота"
+        className="space-y-4 rounded-2xl bg-card p-4 shadow-soft"
+      >
+        <div className="space-y-1">
+          <h2 className="text-base font-medium">Отправлять автоматически — необязательно</h2>
+          <p className="text-sm text-muted-foreground">
+            Свой бот присылает сводку раз в&nbsp;день. Настраивает владелец бюджета; получателю
+            достаточно один раз написать боту.
+          </p>
+        </div>
+        <ol className="space-y-5">
+          <Step n={1} done={!!settings.token} title="Подключить бота">
+            {settings.token ? (
+              <>
+                <p className="break-words text-sm">
+                  {settings.bot?.name ?? "Бот"}
+                  {settings.bot?.username ? ` · @${settings.bot.username}` : ""} ·{" "}
+                  {maskToken(settings.token)}
+                </p>
+                <details>
+                  <summary className="cursor-pointer text-sm text-muted-foreground">
+                    Заменить или отключить
+                  </summary>
+                  <div className="space-y-2 pt-2">
+                    {tokenField}
+                    <Button
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => {
+                        if (confirm("Удалить токен и получателей с этого устройства?")) {
+                          disconnectBot();
+                          setToken("");
+                          setError("");
+                        }
+                      }}
+                    >
+                      Отключить бота
+                    </Button>
+                  </div>
+                </details>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  В&nbsp;Telegram откройте{" "}
                   <a
-                    href={`https://t.me/${settings.bot.username}`}
+                    href="https://t.me/BotFather"
                     target="_blank"
                     rel="noopener noreferrer"
+                    className="underline"
                   >
-                    Открыть бота
+                    @BotFather
                   </a>
-                </Button>
+                  , отправьте /newbot и&nbsp;придумайте боту имя. В&nbsp;ответ придёт длинный код —
+                  токен. Вставьте его сюда; можно всё сообщение целиком.
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  Бот уже есть на&nbsp;другом устройстве? Новый не&nbsp;нужен: в&nbsp;@BotFather
+                  отправьте /mybots, выберите бота и&nbsp;«API Token» — вставьте тот&nbsp;же токен.
+                </p>
+                {tokenField}
+              </>
+            )}
+          </Step>
+          {settings.token && (
+            <Step n={2} done={chosen} title="Выбрать получателей">
+              <p className="text-sm text-muted-foreground">
+                Каждый получатель, и&nbsp;вы тоже, открывает бота и&nbsp;отправляет ему любое
+                сообщение. Затем нажмите «Найти чаты» и&nbsp;отметьте, кому слать.
+              </p>
+              {botLink && (
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="secondary" asChild>
+                    <a href={botLink} target="_blank" rel="noopener noreferrer">
+                      Открыть бота
+                    </a>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() =>
+                      void navigator.clipboard
+                        .writeText(botLink)
+                        .then(() => toast("Ссылка скопирована — отправьте её получателю"))
+                        .catch(() => setError(`Ссылка на бота: ${botLink}`))
+                    }
+                  >
+                    <Copy />
+                    Ссылка для получателя
+                  </Button>
+                </div>
               )}
               <Button
                 disabled={busy}
-                variant="secondary"
                 onClick={() =>
                   void run(async () => {
                     const count = await loadChats();
                     if (!count)
                       setError(
-                        "Новых чатов нет. Получателю нужно ещё раз написать боту /start, затем нажмите «Найти чат».",
+                        "Telegram не показал новых сообщений боту. Получателю нужно написать боту ещё раз, затем снова нажмите «Найти чаты».",
                       );
                   })
                 }
               >
-                Найти чат
+                Найти чаты
               </Button>
-              {(settings.chats ?? []).map((chat) => (
+              {chats.map((chat) => (
                 <label key={chat.id} className="flex items-center gap-2 text-sm">
                   <Checkbox
                     checked={chat.on}
                     disabled={busy}
-                    onCheckedChange={(on) => {
-                      chooseRecipient(chat.id, on === true);
-                      if (on === true) setSetup(false);
-                    }}
+                    onCheckedChange={(on) => chooseRecipient(chat.id, on === true)}
                   />
-                  {chat.name}
+                  <span className="min-w-0 break-words">
+                    {chat.name}{" "}
+                    <span className="text-xs text-muted-foreground">№&nbsp;{chat.id}</span>
+                  </span>
                 </label>
               ))}
               <p className="text-xs text-muted-foreground">
-                Если старое подключение бота мешает поиску, приложение отключит его. Уже найденные
-                получатели сохраняются.
+                Telegram хранит сообщения для бота не&nbsp;дольше суток. Если человека нет
+                в&nbsp;списке — пусть напишет боту ещё раз.
+              </p>
+              <details>
+                <summary className="cursor-pointer text-sm text-muted-foreground">
+                  Добавить по&nbsp;номеру чата
+                </summary>
+                <div className="space-y-2 pt-2">
+                  <p className="text-xs text-muted-foreground">
+                    Номер стоит рядом с&nbsp;именем там, где чат уже найден, — например
+                    на&nbsp;компьютере. Так получателю не&nbsp;придётся писать боту заново.
+                  </p>
+                  <div className="flex gap-2">
+                    <Input
+                      inputMode="numeric"
+                      aria-label="Номер чата"
+                      placeholder="Номер чата"
+                      value={chatId}
+                      onChange={(e) => setChatId(e.target.value)}
+                    />
+                    <Button
+                      variant="secondary"
+                      disabled={busy || !chatId.trim()}
+                      onClick={() =>
+                        void run(async () => {
+                          await addChat(chatId);
+                          setChatId("");
+                          toast("Получатель добавлен");
+                        })
+                      }
+                    >
+                      Добавить
+                    </Button>
+                  </div>
+                </div>
+              </details>
+            </Step>
+          )}
+          {ready && (
+            <Step n={3} done={!!settings.automatic} title="Включить отправку">
+              <label className="flex items-center justify-between gap-3 text-sm">
+                Отправлять раз в&nbsp;день
+                <Switch
+                  checked={!!settings.automatic}
+                  disabled={busy}
+                  onCheckedChange={(automatic) => storeReportSettings({ ...settings, automatic })}
+                />
+              </label>
+              <p className="text-xs text-muted-foreground">
+                Сводка уходит, когда вы первый раз за&nbsp;день открываете приложение
+                с&nbsp;интернетом. Закрытое приложение ничего не&nbsp;отправляет.
               </p>
               <Button
-                variant="ghost"
-                disabled={busy}
-                onClick={() => {
-                  if (confirm("Удалить токен и получателей с этого устройства?")) {
-                    disconnectBot();
-                    setToken("");
-                    setError("");
-                  }
-                }}
+                variant="secondary"
+                disabled={busy || !canSend}
+                onClick={() =>
+                  void run(async () => {
+                    const sent = await sendReport();
+                    toast(
+                      sent
+                        ? reportSettings().error
+                          ? "Сводка отправлена не всем — проверьте сообщение ниже"
+                          : "Сводка отправлена в Telegram"
+                        : "Демо и пустой бюджет не отправляются",
+                    );
+                  })
+                }
               >
-                Отключить
+                <Send />
+                Отправить сейчас
               </Button>
-            </>
+              {settings.lastSent && (
+                <p className="text-xs text-muted-foreground">
+                  Последняя отправка: {new Date(settings.lastSent).toLocaleString("ru-RU")}
+                </p>
+              )}
+            </Step>
           )}
-        </div>
-      </details>
-      {ready && (
-        <>
-          <label className="flex items-center justify-between gap-3 text-sm">
-            Отправлять раз в&nbsp;день при открытии
-            <Switch
-              checked={!!settings.automatic}
-              disabled={busy}
-              onCheckedChange={(automatic) => storeReportSettings({ ...settings, automatic })}
-            />
-          </label>
-          <p className="text-xs text-muted-foreground">
-            При первом открытии за&nbsp;день с&nbsp;интернетом. Закрытое приложение
-            не&nbsp;отправляет сообщения. После неясной ошибки проверьте чат и&nbsp;повторите
-            вручную.
+        </ol>
+        {(error || settings.error) && (
+          <p role="alert" className="text-sm text-destructive">
+            {error || settings.error}
           </p>
-          <Button
-            disabled={busy || !canSend}
-            onClick={() =>
-              void run(async () => {
-                const sent = await sendReport();
-                toast(
-                  sent
-                    ? reportSettings().error
-                      ? "Сводка отправлена не всем — проверьте сообщение ниже"
-                      : "Сводка отправлена в Telegram"
-                    : "Демо и пустой бюджет не отправляются",
-                );
-              })
-            }
-          >
-            <Send />
-            Отправить через бота
-          </Button>
-          {settings.lastSent && (
-            <p className="text-xs text-muted-foreground">
-              Последняя отправка: {new Date(settings.lastSent).toLocaleString("ru-RU")}
-            </p>
-          )}
-        </>
-      )}
-      {(error || settings.error) && (
-        <p role="alert" className="text-sm text-destructive">
-          {error || settings.error}
-        </p>
-      )}
-    </section>
+        )}
+        <div className="space-y-1 border-t border-border pt-3 text-xs text-muted-foreground">
+          <p>
+            Телефон и&nbsp;компьютер настраиваются отдельно: токен и&nbsp;получатели хранятся только
+            на&nbsp;том устройстве, где их&nbsp;ввели, и&nbsp;не&nbsp;попадают в&nbsp;копии
+            и&nbsp;синхронизацию. Бот при этом один.
+          </p>
+          <p>
+            Ежедневную отправку включайте на&nbsp;одном устройстве — иначе сводка придёт
+            с&nbsp;каждого.
+          </p>
+          <p>
+            Сводка приходит обычным сообщением Telegram, без шифрования. Если устройство потеряно —
+            замените токен в&nbsp;@BotFather командой /revoke.
+          </p>
+        </div>
+      </section>
+    </div>
   );
 }

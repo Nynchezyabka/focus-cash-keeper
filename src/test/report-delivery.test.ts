@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  addChat,
   chooseRecipient,
   connectBot,
   disconnectBot,
@@ -165,6 +166,25 @@ describe("own bot setup and isolation", () => {
     ]);
     chooseRecipient(456, true);
     expect(reportSettings().chats?.find((c) => c.id === 456)?.on).toBe(true);
+  });
+  it("finds the token inside a whole pasted BotFather message", async () => {
+    mockFetch.mockResolvedValue(ok({ first_name: "Мой бот", username: "budget_bot" }));
+    await connectBot(`Use this token to access the HTTP API:\n${token}\nKeep your token secure`);
+    expect(reportSettings().token).toBe(token);
+    expect(mockFetch.mock.calls.at(-1)?.[0]).toBe(`https://api.telegram.org/bot${token}/getMe`);
+  });
+  it("adds a recipient by chat number only after Telegram confirms the chat", async () => {
+    await expect(addChat("муж")).rejects.toThrow("report-chat-id");
+    mockFetch.mockResolvedValueOnce(fail(400, "Bad Request: chat not found"));
+    await expect(addChat("777")).rejects.toThrow("tg-no-start");
+    expect(reportSettings().chats?.some((c) => c.id === 777)).not.toBe(true);
+    mockFetch.mockResolvedValueOnce(ok({ id: 777, first_name: "Андрей" }));
+    await addChat(" 777 ");
+    expect(reportSettings().chats?.find((c) => c.id === 777)).toEqual({
+      id: 777,
+      name: "Андрей",
+      on: true,
+    });
   });
   it("returns safe, actionable errors, never raw tokens or network messages", async () => {
     mockFetch.mockResolvedValue(fail(401, `Unauthorized ${token}`));
