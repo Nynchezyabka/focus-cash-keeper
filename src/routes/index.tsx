@@ -17,6 +17,7 @@ import {
   ChevronRight,
   CreditCard,
   Banknote,
+  Info,
 } from "lucide-react";
 import { TransferButton } from "@/components/Transfer";
 import { WeekSummary } from "@/components/WeekSummary";
@@ -74,7 +75,7 @@ function Today({ s }: { s: State }) {
   const c = calc(s);
   const tomorrow = tomorrowPlan(s);
   const [dialog, setDialog] = useState<
-    null | "expense" | "income" | "reconcile" | "pocket" | "reserve" | "savings" | "buy"
+    null | "expense" | "income" | "reconcile" | "pocket" | "reserve" | "savings" | "buy" | "rhythm"
   >(null);
   // home-screen shortcuts open straight into a window: /?add=expense | income | buy
   useEffect(() => {
@@ -122,42 +123,35 @@ function Today({ s }: { s: State }) {
           <p className="font-display text-[clamp(3.5rem,18vw,5.5rem)] leading-none tracking-tight text-foreground tabular-nums">
             {c.hasIncomeDate ? rub(Math.max(0, c.freeToday)) : "—"}
           </p>
-          <div aria-label="Ориентир на завтра" className="mt-3 text-sm">
-            {tomorrow.amount !== null ? (
-              <>
-                <p className="font-medium">Завтра ориентир ≈&nbsp;{rub(tomorrow.amount)}</p>
-                <p className="mt-1 text-xs text-muted-foreground">Если больше не&nbsp;тратить сегодня. Новые траты и&nbsp;изменения плана изменят сумму.</p>
-              </>
-            ) : (
-              <p className="text-muted-foreground">{tomorrow.reason === "income"
-                ? "Завтра ожидается доход — ориентир появится после подтверждения поступления."
-                : `Дата дохода не указана — дневного прогноза нет. На карте и наличными ${rub(c.total)}.`}</p>
-            )}
-          </div>
-          {c.hasIncomeDate && c.carry >= 1 && (
-            <p className="mt-2 text-xs text-muted-foreground">
-              норма {rub(c.baseNorm)} +&nbsp;{rub(c.carry)} с&nbsp;прошлых дней
-            </p>
-          )}
-          {c.hasIncomeDate && c.days > 2 && c.week >= 1 && (
-            <p className="mt-1 text-xs text-muted-foreground">
-              На&nbsp;{Math.min(7, c.days)}&nbsp;дн. по&nbsp;текущему плану ≈&nbsp;{rub(c.week)}. Закупка разом уменьшит ориентиры следующих дней.
-            </p>
-          )}
           {c.spentToday > 0 && (
-            <p className="mt-2 text-xs text-muted-foreground">
-              потрачено сегодня {rub(c.spentToday)}{c.hasIncomeDate ? ` из ориентира ${rub(c.dailyNorm)}` : ""}
+            <p className="mt-3 text-xs text-muted-foreground">
+              Потрачено сегодня {rub(c.spentToday)}
             </p>
           )}
-          {c.aheadHeld > 0 && c.shortfall === 0 && (
-            <button
-              type="button"
-              onClick={() => setDialog("reserve")}
-              className="mt-2 text-xs text-muted-foreground underline decoration-dotted underline-offset-4"
-            >
-              ещё {rub(c.aheadHeld)} отложено на будущие платежи и следующие недели. Зачем?
-            </button>
-          )}
+          <div className="mt-5 overflow-hidden rounded-2xl border border-border bg-card text-left" aria-label="Ориентиры по текущему плану">
+            <div className="flex items-center justify-between pl-4 pr-2 pt-2">
+              <p className="text-xs text-muted-foreground">По текущему плану</p>
+              <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full text-muted-foreground" aria-label="Как рассчитаны ориентиры" onClick={() => setDialog("rhythm")}>
+                <Info className="h-4 w-4" />
+              </Button>
+            </div>
+            <div className="grid grid-cols-2 pb-4 pt-2">
+              <div aria-label="Ориентир на завтра" className="min-w-0 px-4">
+                <p className="text-xs text-muted-foreground">Завтра</p>
+                <p className="mt-1 text-[clamp(1.125rem,5.2vw,1.5rem)] font-medium tracking-tight tabular-nums">
+                  {tomorrow.amount !== null ? <>≈&nbsp;{rub(tomorrow.amount)}</> : "—"}
+                </p>
+                {tomorrow.amount === null && <p className="mt-1 text-xs text-muted-foreground">{tomorrow.reason === "income" ? "Ожидается доход" : "Нет даты дохода"}</p>}
+              </div>
+              <div aria-label="Ориентир на неделю" className="min-w-0 border-l border-border px-4">
+                <p className="text-xs text-muted-foreground">На&nbsp;{c.hasIncomeDate ? Math.min(7, c.days) : 7}&nbsp;{plural(c.hasIncomeDate ? Math.min(7, c.days) : 7, "день", "дня", "дней")}</p>
+                <p className="mt-1 text-[clamp(1.125rem,5.2vw,1.5rem)] font-medium tracking-tight tabular-nums">
+                  {c.hasIncomeDate ? <>≈&nbsp;{rub(c.week)}</> : "—"}
+                </p>
+                {!c.hasIncomeDate && <p className="mt-1 text-xs text-muted-foreground">Нет даты дохода</p>}
+              </div>
+            </div>
+          </div>
           <Link
             to="/calendar"
             className="mt-4 flex items-center gap-3 rounded-2xl bg-card p-3 text-left shadow-soft active:scale-[0.99]"
@@ -327,6 +321,22 @@ function Today({ s }: { s: State }) {
         )}
       </div>
 
+      <Dialog open={dialog === "rhythm"} onOpenChange={(open) => !open && setDialog(null)}>
+        <DialogContent className="max-h-[85vh] max-w-sm overflow-y-auto">
+          <DialogHeader><DialogTitle>Как рассчитаны ориентиры</DialogTitle></DialogHeader>
+          <div className="space-y-3 text-sm">
+            {tomorrow.amount !== null ? (
+              <p>Завтра ≈&nbsp;{rub(tomorrow.amount)}, если сегодня больше не&nbsp;тратить. Новые траты и&nbsp;изменения плана пересчитают сумму.</p>
+            ) : <p>{tomorrow.reason === "income" ? "Завтра ожидается доход. Ориентир появится после подтверждения поступления." : "Дата дохода не указана — дневного прогноза нет. Добавьте её в календарь."}</p>}
+            {c.hasIncomeDate && <>
+              <p>На&nbsp;{Math.min(7, c.days)}&nbsp;{plural(Math.min(7, c.days), "день", "дня", "дней")} ≈&nbsp;{rub(c.week)} по&nbsp;текущему плану. Это не&nbsp;завтрашняя сумма, умноженная на&nbsp;семь: учитываются ближайшие платежи и&nbsp;дата дохода.</p>
+              <p>Ориентир сегодня {rub(c.dailyNorm)}{c.carry >= 1 ? `: норма ${rub(c.baseNorm)} + ${rub(c.carry)} с прошлых дней` : ""}. Потрачено сегодня {rub(c.spentToday)}.</p>
+            </>}
+            <p>На&nbsp;карте и&nbsp;наличными {rub(c.total)}. В&nbsp;резерве {rub(c.setAside)}; подробности — в&nbsp;плитке «Отложено на&nbsp;платежи».</p>
+          </div>
+          <Button variant="secondary" onClick={() => setDialog(null)}>Понятно</Button>
+        </DialogContent>
+      </Dialog>
       <BuyDialog open={dialog === "buy"} onClose={() => setDialog(null)} />
       <ExpenseDialog
         open={dialog === "expense"}
