@@ -6,6 +6,7 @@ import { CatIcon, chip } from "./Shell";
 import { deleteWithUndo } from "./Undo";
 import { CategoryChip, MethodToggle } from "./Pickers";
 import { Button } from "@/components/ui/button";
+import { RateExclusion } from "./RateExclusion";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -61,6 +62,7 @@ export function TxList({ txs }: { txs: Tx[] }) {
                       day: "numeric",
                       month: "short",
                     })}
+                    {t.excludeFromRate ? " · разовая" : ""}
                     {t.orig
                       ? ` · ${t.orig.amount} ${currency(t.orig.currency).sign} → ${rub(t.amount)}`
                       : ""}
@@ -94,6 +96,7 @@ function EditTx({ t, onClose }: { t: Tx; onClose: () => void }) {
   const [note, setNote] = useState(t.note ?? "");
   const [category, setCategory] = useState(t.category);
   const [method, setMethod] = useState<Method>(t.method ?? "card");
+  const [excludeFromRate, setExcludeFromRate] = useState(!!t.excludeFromRate);
   const [date, setDate] = useState(t.date.slice(0, 10));
   const signed = t.kind === "adjust" || t.kind === "cushion" || t.kind === "savings";
   const save = () => {
@@ -108,6 +111,7 @@ function EditTx({ t, onClose }: { t: Tx; onClose: () => void }) {
       category,
       method,
       date: d.toISOString(),
+      ...(t.kind === "expense" ? { excludeFromRate } : {}),
     });
     onClose();
   };
@@ -138,6 +142,7 @@ function EditTx({ t, onClose }: { t: Tx; onClose: () => void }) {
           ) : (
             <MethodToggle value={method} onChange={setMethod} />
           )}
+          {t.kind === "expense" && !t.obligationId && !t.family && <RateExclusion value={excludeFromRate} onChange={setExcludeFromRate} />}
           <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           <Button className="w-full" onClick={save}>
             Сохранить

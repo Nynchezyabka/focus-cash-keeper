@@ -177,7 +177,7 @@ function Settings({ s }: { s: State }) {
           <span>
             <span className="block text-base font-medium">Сводка в Telegram</span>
             <span className="text-xs text-muted-foreground">
-              Отправить самой или подключить своего бота
+              Разовая отправка или отправка через бота
             </span>
           </span>
           <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />

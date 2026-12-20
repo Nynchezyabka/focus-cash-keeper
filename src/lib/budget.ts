@@ -15,6 +15,7 @@ export interface Tx {
   note?: string;
   date: string; // ISO
   obligationId?: string;
+  excludeFromRate?: boolean; // explicit one-off purchase: excluded only from usual spending rate
   closesObligation?: boolean; // final settlement of this occurrence, even below the estimate
   incomeId?: string; // planned receipt; absent means a one-off addition
   period?: string; // "YYYY-MM" for obligation payments

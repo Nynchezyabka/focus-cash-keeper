@@ -154,7 +154,7 @@ describe("report section choices and formatting", () => {
       setAside: "В резерве",
       free: "Свободно сегодня",
       rate: "Поступления и расходы",
-      forecast: "Прогноз",
+      scenario: "Сценарий по прошлому темпу",
       payments: "Ближайшие платежи",
       savings: "Накопления отдельно",
     };
@@ -236,5 +236,40 @@ describe("clear report numbers", () => {
     expect(r.credits[0]?.remaining).toBe(1);
     expect(r.credits[0]?.rows).toEqual([{ date: "2027-01-13", amount: 1500, number: 2, total: 2 }]);
     expect(makeBalanceReport({ ...s, txs: [] }, now).credits[0]?.left).toBe(3000);
+  });
+});
+
+
+describe("one-off purchases and optional scenarios", () => {
+  it("keeps a stock-up in actual expenses and money but excludes it from usual rate only when explicitly marked", () => {
+    const s = state({ txs: [tx({ amount: 1400 }), tx({ id: "stock", amount: 14000, category: "safe", excludeFromRate: true })] });
+    expect(spendingRate(s, 14, now).expense).toBe(100);
+    expect(spendingRate(s, 14, now).outflow).toBe(15400);
+    expect(spendingRate(s, 14, now).net).toBe(-15400 / 14);
+    const unmarked = { ...s, txs: s.txs.map((t) => ({ ...t, excludeFromRate: false })) };
+    expect(spendingRate(unmarked, 14, now).expense).toBe(1100);
+    expect(calc(s, now).total).toBe(calc(unmarked, now).total);
+    expect(makeBalanceReport(s, now).free).toBe(makeBalanceReport(unmarked, now).free);
+  });
+  it("never infers stock-ups from a category, and disabling the flag restores the rate", () => {
+    const original = tx({ category: "Впрок и гнездование", amount: 14000 });
+    expect(spendingRate(state({ txs: [original] }), 14, now).expense).toBe(1000);
+    expect(spendingRate(state({ txs: [{ ...original, excludeFromRate: true }] }), 14, now).expense).toBe(0);
+  });
+  it("defaults scenarios off, including legacy forecast selections, while keeping known events before historical facts", () => {
+    const r = makeBalanceReport(state({ txs: [tx()], nextIncomeOverride: "2026-12-22", obligations: [{ id: "p", name: "Интернет", amount: 400, category: "food", day: 13, once: "2026-12-13" }] }), now);
+    const text = reportText(r);
+    expect(text).not.toContain("деньги закончатся");
+    expect(text).not.toContain("Сценарий по прошлому темпу");
+    expect(reportText(r, { ...JSON.parse('{"forecast":true}') })).not.toContain("Сценарий по прошлому темпу");
+    expect(text.indexOf("Доход в плане")).toBeLessThan(text.indexOf("Ближайшие платежи"));
+    expect(text.indexOf("Ближайшие платежи")).toBeLessThan(text.indexOf("Поступления и расходы"));
+    expect(reportText(r, { scenario: true })).toContain("Сценарий по прошлому темпу");
+  });
+  it("does not invent a comparison horizon when expected income has no date", () => {
+    const r = makeBalanceReport(state({ txs: [tx()] }), now);
+    const text = reportText(r, { scenario: true }).replace(/\u00a0/g, " ");
+    expect(text).toContain("Нет даты дохода");
+    expect(text).not.toContain("деньги закончатся");
   });
 });

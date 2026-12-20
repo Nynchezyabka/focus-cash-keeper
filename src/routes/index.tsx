@@ -56,6 +56,7 @@ import {
 } from "@/lib/budget";
 import { aiName, applyFx, parseImage, parseSmart, type Parsed } from "@/lib/parse";
 import { CURRENCIES, cachedRate, currency, loadRates, toRub } from "@/lib/fx";
+import { RateExclusion } from "@/components/RateExclusion";
 import { CategoryChip, CategoryPicker, MethodToggle } from "@/components/Pickers";
 import { MicButton } from "@/components/Mic";
 import { CameraCapture, SmartCameraIcon } from "@/components/CameraCapture";
@@ -672,6 +673,7 @@ function ExpenseDialog({
   }, [open, prefill, onPrefilled]);
   const [method, setMethod] = useState<Method>("card");
   const [family, setFam] = useState(false);
+  const [excludeFromRate, setExcludeFromRate] = useState(false);
   const fam = useFamily();
   const [cur, setCur] = useState("RUB");
   const [rate, setRate] = useState("");
@@ -710,6 +712,7 @@ function ExpenseDialog({
       method,
       ...(note.trim() ? { note: note.trim() } : {}),
       ...(family ? { family: true } : {}),
+      ...(!family && excludeFromRate ? { excludeFromRate: true } : {}),
       ...(cur !== "RUB"
         ? {
             orig: { amount: raw, currency: cur, rate: r },
@@ -718,6 +721,7 @@ function ExpenseDialog({
         : {}),
     });
     setFam(false);
+    setExcludeFromRate(false);
     addedToast(t, `${label}: ${rub(a)}`);
     setAmount("");
     setNote("");
@@ -804,6 +808,12 @@ function ExpenseDialog({
           onChange={(e) => setNote(e.target.value)}
         />
         <CategoryPicker value={category} onPick={setCategory} />
+        {!family && (
+          <details>
+            <summary className="cursor-pointer text-sm text-muted-foreground">Разовая закупка или запас</summary>
+            <div className="pt-2"><RateExclusion value={excludeFromRate} onChange={setExcludeFromRate} /></div>
+          </details>
+        )}
         <Button className="h-12 rounded-2xl" disabled={!category || !amount.trim()} onClick={save}>
           Внести трату
         </Button>

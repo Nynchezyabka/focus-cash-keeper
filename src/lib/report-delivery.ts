@@ -33,6 +33,7 @@ export interface ReportSettings {
   lastDay?: string;
   attemptedDay?: string;
   error?: string;
+  uncertainDelivery?: boolean;
 }
 let cached: ReportSettings | undefined;
 const listeners = new Set<() => void>();
@@ -77,14 +78,28 @@ const TEXTS: Record<string, string> = {
   "tg-rejected": "Telegram не принял сообщение. Повторите позже или скопируйте сводку.",
   "report-no-bot": "Бот не подключён. Вставьте токен из @BotFather.",
   "report-no-recipients": "Отметьте хотя бы одного получателя.",
-  "report-chat-id": "Номер чата — только цифры; у групп перед ними стоит минус.",
+  "report-chat-id": "ID чата — только цифры; у групп перед ними стоит минус.",
 };
-export function reportError(e: unknown) {
+export function reportError(e: unknown, sending = true) {
   const code = e instanceof Error ? e.message : "";
+  if (code === "tg-offline" && !sending) return "Нет интернета. Подключитесь к сети и повторите проверку бота.";
+  if (code === "tg-network" && !sending)
+    return "Не удалось получить ответ Telegram. Проверьте доступ к Telegram на этом устройстве и повторите проверку. Эта проверка не отправляет сводку.";
+  if (code === "tg-conflict")
+    return "Telegram не дал список чатов: бот используется другим подключением. Закройте поиск на другом устройстве и повторите.";
   return (
     TEXTS[code] ??
     "Не удалось подтвердить отправку. Проверьте Telegram перед повтором: сообщение могло уже прийти. Автоповтор остановлен."
   );
+}
+/** Check identity and selected chats, never send money data or a test message. */
+export async function checkRecipients() {
+  const settings = reportSettings();
+  if (!settings.token) throw new Error("report-no-bot");
+  const bot = await botInfo(settings.token);
+  const targets = (settings.chats ?? []).filter((c) => c.on);
+  for (const chat of targets) await chatInfo(settings.token, chat.id);
+  return { bot, count: targets.length };
 }
 export async function connectBot(input: string) {
   const token = tokenIn(input);
@@ -197,12 +212,14 @@ async function sendOnDevice(daily: boolean) {
     const current = reportSettings();
     if (current.token !== token) return false;
     const first = failed[0];
+    const uncertainDelivery = failed.some((f) => f.error instanceof TgError && f.error.code === "tg-network");
     if (first && failed.length === targets.length) {
-      storeReportSettings({ ...current, error: reportError(first.error) });
+      storeReportSettings({ ...current, error: reportError(first.error), uncertainDelivery });
       throw first.error;
     }
     storeReportSettings({
       ...current,
+      uncertainDelivery,
       lastDay: today,
       lastSent: new Date().toISOString(),
       error: failed.map((f) => `${f.name}: ${reportError(f.error)}`).join(" "),

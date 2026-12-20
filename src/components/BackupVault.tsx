@@ -38,7 +38,7 @@ export function BackupVault() {
     }
   };
   return (
-    <section className="space-y-3 border-y border-border py-4">
+    <section className="mt-3 space-y-3 rounded-xl border border-border p-3">
       <h2 className="flex items-center gap-2 text-base font-medium">
         <Cloud className="h-5 w-5" />
         Облачный сейф

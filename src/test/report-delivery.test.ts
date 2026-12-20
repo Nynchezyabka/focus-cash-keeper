@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addChat,
   chooseRecipient,
+  checkRecipients,
   connectBot,
   disconnectBot,
   loadChats,
@@ -68,8 +69,10 @@ describe("daily report delivery", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(reportSettings().error).toContain("могло уже прийти");
     expect(reportSettings().error).not.toContain(token);
+    expect(reportSettings().uncertainDelivery).toBe(true);
     mockFetch.mockResolvedValue(ok());
     expect(await sendReport(false)).toBe(true);
+    expect(reportSettings().uncertainDelivery).toBe(false);
   });
   it("reads another tab's daily marker instead of sending from stale cached settings", async () => {
     const settings = reportSettings();
@@ -214,5 +217,24 @@ describe("own bot setup and isolation", () => {
       ),
     );
     await expect(botInfo(token)).rejects.toThrow("tg-busy");
+  });
+});
+
+
+describe("Telegram diagnostics without delivery", () => {
+  it("only checks bot and selected chats, never sends a report or changes delivery markers", async () => {
+    storeReportSettings({ ...reportSettings(), uncertainDelivery: true, chats: [{ id: 123, name: "Я", on: true }, { id: 456, name: "Друг", on: false }] });
+    mockFetch.mockResolvedValueOnce(ok({ first_name: "Бот", username: "budget_bot" })).mockResolvedValueOnce(ok({ id: 123, first_name: "Я" }));
+    expect((await checkRecipients()).count).toBe(1);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(mockFetch.mock.calls.map((c) => String(c[0]).split("/").pop())).toEqual(["getMe", "getChat"]);
+    expect(reportSettings().lastSent).toBeUndefined();
+    expect(reportSettings().uncertainDelivery).toBe(true);
+  });
+  it("distinguishes connection failures from ambiguous message delivery", async () => {
+    mockFetch.mockRejectedValue(new Error("timeout"));
+    await expect(checkRecipients()).rejects.toThrow("tg-network");
+    expect(reportError(new Error("tg-network"), false)).toContain("не отправляет сводку");
+    expect(reportError(new Error("tg-network"), true)).toContain("могло уже прийти");
   });
 });
