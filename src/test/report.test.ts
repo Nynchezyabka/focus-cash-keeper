@@ -123,10 +123,19 @@ describe("report section choices and formatting", () => {
     const base = makeBalanceReport(state(), now, false);
     const one = reportText({ ...base, setAside: 4107, paymentReserve: 4107, laterReserve: 0 });
     expect(one.match(/4[\s\u00a0]107/g)).toHaveLength(1);
-    expect(one).toMatch(/В резерве на[\s\u00a0]платежи и[\s\u00a0]покупки по[\s\u00a0]плану: 4[\s\u00a0]107/);
-    const mixed = reportText({ ...base, setAside: 10000, paymentReserve: 4107, laterReserve: 5893 });
+    expect(one).toMatch(
+      /В резерве на[\s\u00a0]платежи и[\s\u00a0]покупки по[\s\u00a0]плану: 4[\s\u00a0]107/,
+    );
+    const mixed = reportText({
+      ...base,
+      setAside: 10000,
+      paymentReserve: 4107,
+      laterReserve: 5893,
+    });
     expect(mixed).toMatch(/В резерве: 10[\s\u00a0]000/);
-    expect(mixed).toMatch(/• на[\s\u00a0]платежи и[\s\u00a0]покупки по[\s\u00a0]плану: 4[\s\u00a0]107/);
+    expect(mixed).toMatch(
+      /• на[\s\u00a0]платежи и[\s\u00a0]покупки по[\s\u00a0]плану: 4[\s\u00a0]107/,
+    );
     expect(mixed).toMatch(/• на[\s\u00a0]следующие дни сверх дневного ориентира: 5[\s\u00a0]893/);
   });
   it("each disabled section is absent from plain text and formatting, while other sections stay", async () => {
@@ -173,31 +182,55 @@ describe("report section choices and formatting", () => {
   });
 });
 
-
 describe("clear report numbers", () => {
   it("compares recorded income with all expenses including planned purchases, not wallet adjustments", () => {
-    const r = spendingRate(state({ txs: [
-      tx({ kind: "income", amount: 9000 }), tx({ amount: 1000 }),
-      tx({ id: "p", amount: 2000, obligationId: "order" }),
-      tx({ id: "t", kind: "transfer", amount: 8000 }),
-      tx({ id: "a", kind: "adjust", amount: 10000 }),
-      tx({ id: "c", kind: "cushion", amount: 5000 }),
-    ] }), 7, now);
+    const r = spendingRate(
+      state({
+        txs: [
+          tx({ kind: "income", amount: 9000 }),
+          tx({ amount: 1000 }),
+          tx({ id: "p", amount: 2000, obligationId: "order" }),
+          tx({ id: "t", kind: "transfer", amount: 8000 }),
+          tx({ id: "a", kind: "adjust", amount: 10000 }),
+          tx({ id: "c", kind: "cushion", amount: 5000 }),
+        ],
+      }),
+      7,
+      now,
+    );
     expect(r.income).toBe(9000);
     expect(r.outflow).toBe(3000);
     expect(r.expense).toBe(1000 / 7);
   });
   it("does not call comfortable-norm reserves payment funding", () => {
-    const r = makeBalanceReport(state({ balance: 10000, comfortDaily: 100, nextIncomeOverride: "2026-12-22" }), now);
+    const r = makeBalanceReport(
+      state({ balance: 10000, comfortDaily: 100, nextIncomeOverride: "2026-12-22" }),
+      now,
+    );
     expect(r.paymentReserve).toBe(0);
     expect(r.laterReserve).toBe(9000);
     expect(r.paymentReserve + r.laterReserve + r.free).toBe(r.balance);
   });
   it("uses linked payments and settlement markers for credit rows and undo", () => {
-    const s = state({ obligations: [{ id: "loan", name: "Рассрочка", category: "loan", day: 13, amount: 3000, schedule: [
-      { id: "a", date: "2026-12-13", amount: 1000 },
-      { id: "b", date: "2027-01-13", amount: 2000 },
-    ] }], txs: [tx({ obligationId: "loan::a", amount: 800, closesObligation: true }), tx({ id: "b", obligationId: "loan::b", amount: 500 })] });
+    const s = state({
+      obligations: [
+        {
+          id: "loan",
+          name: "Рассрочка",
+          category: "loan",
+          day: 13,
+          amount: 3000,
+          schedule: [
+            { id: "a", date: "2026-12-13", amount: 1000 },
+            { id: "b", date: "2027-01-13", amount: 2000 },
+          ],
+        },
+      ],
+      txs: [
+        tx({ obligationId: "loan::a", amount: 800, closesObligation: true }),
+        tx({ id: "b", obligationId: "loan::b", amount: 500 }),
+      ],
+    });
     const r = makeBalanceReport(s, now);
     expect(r.credits[0]?.left).toBe(1500);
     expect(r.credits[0]?.remaining).toBe(1);

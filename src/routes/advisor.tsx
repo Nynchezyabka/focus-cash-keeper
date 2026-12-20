@@ -1,4 +1,4 @@
-import { selectedDialogue } from "@/lib/chat-selection";
+import { retryQuestion, selectedDialogue } from "@/lib/chat-selection";
 import { Checkbox } from "@/components/ui/checkbox";
 import { reviewRange, reviewText } from "@/lib/review";
 import { activeGoals, familyCollected, goalSaved, unassigned } from "@/lib/goals";
@@ -42,7 +42,16 @@ import {
 import { toast } from "sonner";
 import { feedbackApi } from "@/lib/feedback";
 import { APP_VERSION } from "@/lib/pwa";
-import { TONES, STARTERS, GROUPS_STARTER, greeting, isNextStep, nameOf, personaRules, toneOf } from "@/lib/persona";
+import {
+  TONES,
+  STARTERS,
+  GROUPS_STARTER,
+  greeting,
+  isNextStep,
+  nameOf,
+  personaRules,
+  toneOf,
+} from "@/lib/persona";
 import { Shell, meta } from "@/components/Shell";
 import {
   HONEST_RULE,
@@ -125,12 +134,23 @@ const KIND: Record<string, string> = {
 function context(s: State, readable = false, need: FactNeeds = ALL_FACTS) {
   const c = calc(s);
   const tomorrow = tomorrowPlan(s);
-  const tomorrowText = tomorrow.amount !== null ? `Завтра ориентир ≈ ${rub(tomorrow.amount)}, если больше не тратить сегодня. Это оценка, а не обещание.` : tomorrow.reason === "income" ? "Завтра ожидается доход — ориентир появится после подтверждения поступления." : "Дата дохода не указана — дневного прогноза нет.";
-  const todayText = c.hasIncomeDate ? `Свободно сегодня ${rub(Math.max(0, c.freeToday))}, дневной ориентир ${rub(c.dailyNorm)}.` : "Дневной ориентир не рассчитан: дата дохода не указана.";
-  const cashflow = [7, 14].map((window) => {
-    const r = spendingRate(s, window);
-    return r.income === null || r.outflow === null ? `За ${window} дней недостаточно записей.` : `За ${r.days} полных дней: записанные поступления ${rub(r.income)}, все расходы ${rub(r.outflow)} (включая платежи и разовые закупки); разность ${rub(r.income - r.outflow)}. Переводы из накоплений и сверки не доход.`;
-  }).join("\n");
+  const tomorrowText =
+    tomorrow.amount !== null
+      ? `Завтра ориентир ≈ ${rub(tomorrow.amount)}, если больше не тратить сегодня. Это оценка, а не обещание.`
+      : tomorrow.reason === "income"
+        ? "Завтра ожидается доход — ориентир появится после подтверждения поступления."
+        : "Дата дохода не указана — дневного прогноза нет.";
+  const todayText = c.hasIncomeDate
+    ? `Свободно сегодня ${rub(Math.max(0, c.freeToday))}, дневной ориентир ${rub(c.dailyNorm)}.`
+    : "Дневной ориентир не рассчитан: дата дохода не указана.";
+  const cashflow = [7, 14]
+    .map((window) => {
+      const r = spendingRate(s, window);
+      return r.income === null || r.outflow === null
+        ? `За ${window} дней недостаточно записей.`
+        : `За ${r.days} полных дней: записанные поступления ${rub(r.income)}, все расходы ${rub(r.outflow)} (включая платежи и разовые закупки); разность ${rub(r.income - r.outflow)}. Переводы из накоплений и сверки не доход.`;
+    })
+    .join("\n");
   const since = Date.now() - 30 * 86400000;
   const by: Record<string, number> = {};
   for (const t of s.txs)
@@ -286,17 +306,21 @@ ${forecastText(s)}`;
 
 function forecastText(s: State) {
   const segs = forecast(s, 400).filter((g) => !g.open);
-  if (!segs.length) return "Дата дохода не указана — дневного прогноза нет. Известные платежи доступны в календаре.";
-  return segs
-    .map((g, i) => {
-      const inc = g.incomes.map((e) => `+${rub(e.amount)} ${e.name}`).join(", ");
-      const pays =
-        g.events
-          .map((e) => `${d(e.date)} ${e.name} ${e.paid ? "оплачено" : rub(e.amount)}`)
-          .join(", ") || "нет";
-      return `${i + 1}) ${d(g.start)} – ${d(g.end)} (${g.days} дн.)${inc ? `, в начале приходит ${inc}` : ""}; деньги на начало ${rub(g.money)}; платежи: ${pays}; итого платежей ${rub(g.payments)}; свободно ≈ ${rub(g.perDay)} в день${g.gap > 0 ? `; НЕ ХВАТАЕТ ${rub(g.gap)}` : ""}.`;
-    })
-    .join("\n") + "\nЗа показанными датами не делай вывод, что доходов больше не будет: неизвестность не равна нулю.";
+  if (!segs.length)
+    return "Дата дохода не указана — дневного прогноза нет. Известные платежи доступны в календаре.";
+  return (
+    segs
+      .map((g, i) => {
+        const inc = g.incomes.map((e) => `+${rub(e.amount)} ${e.name}`).join(", ");
+        const pays =
+          g.events
+            .map((e) => `${d(e.date)} ${e.name} ${e.paid ? "оплачено" : rub(e.amount)}`)
+            .join(", ") || "нет";
+        return `${i + 1}) ${d(g.start)} – ${d(g.end)} (${g.days} дн.)${inc ? `, в начале приходит ${inc}` : ""}; деньги на начало ${rub(g.money)}; платежи: ${pays}; итого платежей ${rub(g.payments)}; свободно ≈ ${rub(g.perDay)} в день${g.gap > 0 ? `; НЕ ХВАТАЕТ ${rub(g.gap)}` : ""}.`;
+      })
+      .join("\n") +
+    "\nЗа показанными датами не делай вывод, что доходов больше не будет: неизвестность не равна нулю."
+  );
 }
 
 const RULES = `Ты — помощник по личному бюджету в приложении «Бережный бюджет». Обращайся к человеку на «вы». Особенности человека смотри в поле «О себе», если оно есть. Отвечай простым живым русским языком без калек с английского, коротко (до 8 предложений или короткий список), тепло и без морали.
@@ -466,8 +490,9 @@ function Chat({ s }: { s: State }) {
 
   /** Asks the same question again in place of the answer that followed it. */
   function retry(i: number) {
-    const asked = msgs[i];
-    if (!asked || asked.role !== "user" || busy) return;
+    const request = retryQuestion(msgs, i);
+    if (!request || busy) return;
+    const asked = request.question;
     const q = asked.content.replace(SHOT_MARK, "");
     const shot = lastShot.current?.at === i ? lastShot.current.shot : null;
     if (asked.content.endsWith(SHOT_MARK) && !shot) {
@@ -476,7 +501,7 @@ function Chat({ s }: { s: State }) {
       toast("Скриншот не сохранился — прикрепите его снова и отправьте");
       return;
     }
-    void send(q, msgs.slice(0, i), shot);
+    void send(q, request.base, shot);
   }
 
   async function send(q: string, base: Msg[] = msgs, shot = img) {
@@ -571,7 +596,7 @@ function Chat({ s }: { s: State }) {
     const tomorrow = tomorrowPlan(s);
     const out =
       precompute(s, q) ??
-      `Из ваших данных: ${c.hasIncomeDate ? `сегодня свободно ${rub(Math.max(0, c.freeToday))} — это дневной ориентир ${rub(c.dailyNorm)} минус обычные траты сегодня ${rub(c.spentToday)}, а не весь остаток на счёте.` : "Дата следующего дохода не указана — дневной ориентир не рассчитан."} Доступно вне резерва ${rub(freeUntilIncome(c))}: всего денег ${rub(c.total)} минус резерв ${rub(c.setAside)}. ${c.next.income || s.nextIncomeOverride ? tomorrow.amount !== null ? `Завтра ориентир ≈ ${rub(tomorrow.amount)}, если больше не тратить сегодня.` : "Завтра ожидается доход — ориентир появится после подтверждения поступления." : "Дата следующего дохода не указана — надёжного ориентира до дохода нет."} Сегодняшние траты уже учтены в остатке.`;
+      `Из ваших данных: ${c.hasIncomeDate ? `сегодня свободно ${rub(Math.max(0, c.freeToday))} — это дневной ориентир ${rub(c.dailyNorm)} минус обычные траты сегодня ${rub(c.spentToday)}, а не весь остаток на счёте.` : "Дата следующего дохода не указана — дневной ориентир не рассчитан."} Доступно вне резерва ${rub(freeUntilIncome(c))}: всего денег ${rub(c.total)} минус резерв ${rub(c.setAside)}. ${c.next.income || s.nextIncomeOverride ? (tomorrow.amount !== null ? `Завтра ориентир ≈ ${rub(tomorrow.amount)}, если больше не тратить сегодня.` : "Завтра ожидается доход — ориентир появится после подтверждения поступления.") : "Дата следующего дохода не указана — надёжного ориентира до дохода нет."} Сегодняшние траты уже учтены в остатке.`;
     grew.current = true;
     setMsgs([
       ...msgs,
@@ -590,7 +615,9 @@ function Chat({ s }: { s: State }) {
           ругает за кофе.
         </p>
         <Button asChild>
-          <Link to="/settings">Добавить ключ в Настройках</Link>
+          <Link to="/settings" hash="ai">
+            Добавить ключ в Настройках
+          </Link>
         </Button>
         <p className="text-muted-foreground">
           Категории можно настроить и без ИИ.{" "}

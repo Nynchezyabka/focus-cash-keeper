@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from "react";
-import { Cloud, Copy, Download, RefreshCw } from "lucide-react";
+import { Cloud, Copy, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +9,6 @@ import {
   backupLink,
   disconnectBackup,
   enableBackup,
-  exportBackup,
   formatBackupCode,
   loadBackups,
   newBackupCode,
@@ -222,10 +221,6 @@ export function BackupVault() {
           ))}
         </div>
       )}
-      <Button variant="ghost" onClick={exportBackup}>
-        <Download />
-        Сохранить файл
-      </Button>
     </section>
   );
 }

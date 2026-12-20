@@ -1,7 +1,17 @@
 // Static documents contain no personal data; budget loading happens after hydration.
 export const PUBLIC_PAGES = [
-  "/", "/settings", "/advisor", "/analytics", "/calendar", "/categories",
-  "/devices", "/family", "/feedback", "/help", "/incomes", "/payments",
+  "/",
+  "/settings",
+  "/advisor",
+  "/analytics",
+  "/calendar",
+  "/categories",
+  "/devices",
+  "/family",
+  "/feedback",
+  "/help",
+  "/incomes",
+  "/payments",
   "/reports",
 ];
 

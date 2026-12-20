@@ -105,7 +105,10 @@ export function BalanceReports({ s }: { s: State }) {
   );
   return (
     <div className="space-y-4">
-      <section aria-label="Сводка баланса" className="space-y-3 rounded-2xl bg-card p-4 shadow-soft">
+      <section
+        aria-label="Сводка баланса"
+        className="space-y-3 rounded-2xl bg-card p-4 shadow-soft"
+      >
         <h2 className="text-base font-medium">Отправить самой</h2>
         <p className="text-sm text-muted-foreground">
           Настройка не&nbsp;нужна: нажмите кнопку, выберите чат в&nbsp;Telegram и&nbsp;подтвердите
@@ -389,8 +392,8 @@ export function BalanceReports({ s }: { s: State }) {
             с&nbsp;каждого.
           </p>
           <p>
-            Сводка приходит обычным сообщением Telegram, без шифрования. Если устройство потеряно —
-            замените токен в&nbsp;@BotFather командой /revoke.
+            Сводка приходит обычным сообщением Telegram — это не&nbsp;зашифрованная копия бюджета.
+            Если устройство потеряно — замените токен в&nbsp;@BotFather командой /revoke.
           </p>
         </div>
       </section>

@@ -17,8 +17,8 @@ export function BackupReminder({ s }: { s: State }) {
           <Download />
           Сохранить файл
         </Button>
-        <Link to="/settings" className="text-primary underline">
-          Сейф
+        <Link to="/settings" hash="vault" className="text-primary underline">
+          Облачная копия
         </Link>
         <Button size="sm" variant="ghost" onClick={() => setHidden(true)}>
           Позже
