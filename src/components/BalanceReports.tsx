@@ -178,7 +178,8 @@ export function BalanceReports({ s }: { s: State }) {
         </details>
         <p className="text-xs text-muted-foreground">
           По&nbsp;умолчанию — текущее состояние и&nbsp;известные события. Сценарий по&nbsp;прошлому
-          темпу можно включить в&nbsp;разделах сводки; он&nbsp;не&nbsp;предсказывает повторение закупок.
+          темпу можно включить в&nbsp;разделах сводки; он&nbsp;не&nbsp;предсказывает повторение
+          закупок.
         </p>
       </section>
 
@@ -251,7 +252,8 @@ export function BalanceReports({ s }: { s: State }) {
             <Step n={2} done={chosen} title="Выбрать получателей">
               <p className="text-sm text-muted-foreground">
                 Каждый получатель открывает бота и&nbsp;нажимает «Запустить» или отправляет /start.
-                Бот не&nbsp;может написать первым. Затем нажмите «Найти чаты» и&nbsp;отметьте, кому слать.
+                Бот не&nbsp;может написать первым. Затем нажмите «Найти чаты» и&nbsp;отметьте, кому
+                слать.
               </p>
               {botLink && (
                 <div className="flex flex-wrap gap-2">
@@ -296,8 +298,7 @@ export function BalanceReports({ s }: { s: State }) {
                     onCheckedChange={(on) => chooseRecipient(chat.id, on === true)}
                   />
                   <span className="min-w-0 break-words">
-                    {chat.name}{" "}
-                    <span className="sr-only">ID чата {chat.id}</span>
+                    {chat.name} <span className="sr-only">ID чата {chat.id}</span>
                   </span>
                 </label>
               ))}
@@ -312,14 +313,18 @@ export function BalanceReports({ s }: { s: State }) {
                 <div className="space-y-2 pt-2">
                   <p className="text-xs text-muted-foreground">
                     Сначала попросите получателя отправить /start именно этому боту и&nbsp;нажмите
-                    «Найти чаты». Если чат уже найден на&nbsp;другом устройстве, можно перенести его ID
-                    вручную. ID — технический адрес получателя, а&nbsp;не&nbsp;номер телефона.
-                    Для найденного чата вводить его повторно не&nbsp;нужно. Бот всё равно не&nbsp;напишет
-                    человеку, который его не&nbsp;запустил.
+                    «Найти чаты». Если чат уже найден на&nbsp;другом устройстве, можно перенести его
+                    ID вручную. ID — технический адрес получателя, а&nbsp;не&nbsp;номер телефона.
+                    Для найденного чата вводить его повторно не&nbsp;нужно. Бот всё равно
+                    не&nbsp;напишет человеку, который его не&nbsp;запустил.
                   </p>
                   {chats.length > 0 && (
                     <ul className="space-y-1 text-xs text-muted-foreground">
-                      {chats.map((chat) => <li key={chat.id}>{chat.name}: ID {chat.id}</li>)}
+                      {chats.map((chat) => (
+                        <li key={chat.id}>
+                          {chat.name}: ID {chat.id}
+                        </li>
+                      ))}
                     </ul>
                   )}
                   <div className="flex gap-2">
@@ -367,9 +372,13 @@ export function BalanceReports({ s }: { s: State }) {
                 disabled={busy || !canSend}
                 onClick={() =>
                   void run(async () => {
-                    if (settings.uncertainDelivery && !confirm(
-                      "Прошлая сводка могла уже прийти. Проверьте Telegram. Отправить ещё раз?",
-                    )) return;
+                    if (
+                      settings.uncertainDelivery &&
+                      !confirm(
+                        "Прошлая сводка могла уже прийти. Проверьте Telegram. Отправить ещё раз?",
+                      )
+                    )
+                      return;
                     const sent = await sendReport();
                     toast(
                       sent
@@ -394,16 +403,26 @@ export function BalanceReports({ s }: { s: State }) {
         </ol>
         {settings.token && (
           <div className="space-y-2 border-t border-border pt-3">
-            <Button variant="secondary" disabled={busy} onClick={() => void run(async () => {
-              const result = await checkRecipients();
-              toast(result.count
-                ? `Бот отвечает. Telegram нашёл выбранные чаты: ${result.count}. Сводка не отправлялась.`
-                : "Бот отвечает. Теперь выберите получателей. Сводка не отправлялась.");
-            })}>
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  const result = await checkRecipients();
+                  toast(
+                    result.count
+                      ? `Бот отвечает. Telegram нашёл выбранные чаты: ${result.count}. Сводка не отправлялась.`
+                      : "Бот отвечает. Теперь выберите получателей. Сводка не отправлялась.",
+                  );
+                })
+              }
+            >
               Проверить бота и получателей
             </Button>
-            <p className="text-xs text-muted-foreground">Проверяет ответ Telegram без отправки сводки.
-              Это не&nbsp;подтверждение доставки прошлой попытки — её&nbsp;можно проверить только в&nbsp;чате.</p>
+            <p className="text-xs text-muted-foreground">
+              Проверяет ответ Telegram без отправки сводки. Это не&nbsp;подтверждение доставки
+              прошлой попытки — её&nbsp;можно проверить только в&nbsp;чате.
+            </p>
           </div>
         )}
         {(error || settings.error) && (

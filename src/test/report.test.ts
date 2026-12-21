@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { calc, type State, type Tx } from "@/lib/budget";
+import { calc, migrateState, type State, type Tx } from "@/lib/budget";
 import { freeUntilIncome, evaluatePurchase } from "@/lib/advisor-calc";
+import { cleanBackup } from "@/lib/backup";
 import { makeBalanceReport, reportText, spendingRate } from "@/lib/report";
 
 const now = new Date(2026, 11, 12);
@@ -239,12 +240,19 @@ describe("clear report numbers", () => {
   });
 });
 
-
 describe("one-off purchases and optional scenarios", () => {
   it("keeps a stock-up in actual expenses and money but excludes it from usual rate only when explicitly marked", () => {
-    const s = state({ txs: [tx({ amount: 1400 }), tx({ id: "stock", amount: 14000, category: "safe", excludeFromRate: true })] });
+    const s = state({
+      txs: [
+        tx({ amount: 1400 }),
+        tx({ id: "stock", amount: 14000, category: "safe", excludeFromRate: true }),
+      ],
+    });
     expect(spendingRate(s, 14, now).expense).toBe(100);
     expect(spendingRate(s, 14, now).outflow).toBe(15400);
+    const restored = migrateState(JSON.parse(JSON.stringify(cleanBackup(s))));
+    expect(restored.txs[1]?.excludeFromRate).toBe(true);
+    expect(spendingRate(restored, 14, now).expense).toBe(100);
     expect(spendingRate(s, 14, now).net).toBe(-15400 / 14);
     const unmarked = { ...s, txs: s.txs.map((t) => ({ ...t, excludeFromRate: false })) };
     expect(spendingRate(unmarked, 14, now).expense).toBe(1100);
@@ -254,17 +262,32 @@ describe("one-off purchases and optional scenarios", () => {
   it("never infers stock-ups from a category, and disabling the flag restores the rate", () => {
     const original = tx({ category: "Впрок и гнездование", amount: 14000 });
     expect(spendingRate(state({ txs: [original] }), 14, now).expense).toBe(1000);
-    expect(spendingRate(state({ txs: [{ ...original, excludeFromRate: true }] }), 14, now).expense).toBe(0);
+    expect(
+      spendingRate(state({ txs: [{ ...original, excludeFromRate: true }] }), 14, now).expense,
+    ).toBe(0);
   });
   it("defaults scenarios off, including legacy forecast selections, while keeping known events before historical facts", () => {
-    const r = makeBalanceReport(state({ txs: [tx()], nextIncomeOverride: "2026-12-22", obligations: [{ id: "p", name: "Интернет", amount: 400, category: "food", day: 13, once: "2026-12-13" }] }), now);
-    const text = reportText(r);
+    const r = makeBalanceReport(
+      state({
+        txs: [tx()],
+        nextIncomeOverride: "2026-12-22",
+        obligations: [
+          { id: "p", name: "Интернет", amount: 400, category: "food", day: 13, once: "2026-12-13" },
+        ],
+      }),
+      now,
+    );
+    const text = reportText(r).replace(/\u00a0/g, " ");
     expect(text).not.toContain("деньги закончатся");
     expect(text).not.toContain("Сценарий по прошлому темпу");
-    expect(reportText(r, { ...JSON.parse('{"forecast":true}') })).not.toContain("Сценарий по прошлому темпу");
+    expect(reportText(r, { ...JSON.parse('{"forecast":true}') })).not.toContain(
+      "Сценарий по прошлому темпу",
+    );
     expect(text.indexOf("Доход в плане")).toBeLessThan(text.indexOf("Ближайшие платежи"));
     expect(text.indexOf("Ближайшие платежи")).toBeLessThan(text.indexOf("Поступления и расходы"));
-    expect(reportText(r, { scenario: true })).toContain("Сценарий по прошлому темпу");
+    expect(reportText(r, { scenario: true }).replace(/\u00a0/g, " ")).toContain(
+      "Сценарий по прошлому темпу",
+    );
   });
   it("does not invent a comparison horizon when expected income has no date", () => {
     const r = makeBalanceReport(state({ txs: [tx()] }), now);

@@ -142,7 +142,9 @@ function EditTx({ t, onClose }: { t: Tx; onClose: () => void }) {
           ) : (
             <MethodToggle value={method} onChange={setMethod} />
           )}
-          {t.kind === "expense" && !t.obligationId && !t.family && <RateExclusion value={excludeFromRate} onChange={setExcludeFromRate} />}
+          {t.kind === "expense" && !t.obligationId && !t.family && (
+            <RateExclusion value={excludeFromRate} onChange={setExcludeFromRate} />
+          )}
           <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           <Button className="w-full" onClick={save}>
             Сохранить

@@ -53,7 +53,9 @@ export function spendingRate(s: State, window: number, now = new Date()) {
   const txs = s.txs.filter((t) => +new Date(t.date) >= +start && +new Date(t.date) < +end);
   if (!days || !txs.length)
     return { window, days, expense: null, net: null, income: null, outflow: null };
-  const life = txs.filter((t) => t.kind === "expense" && !t.obligationId && !t.goal && !t.family && !t.excludeFromRate);
+  const life = txs.filter(
+    (t) => t.kind === "expense" && !t.obligationId && !t.goal && !t.family && !t.excludeFromRate,
+  );
   return {
     window,
     days,
@@ -216,7 +218,9 @@ export function reportHtml(r: BalanceReport, chosen?: Partial<Sections>) {
   if (on.savings && r.savings !== null) money.push(`🏦 Накопления отдельно: ${rub(r.savings)}`);
   if (money.length) blocks.push(money);
   if (r.nextDate)
-    blocks.push([`🗓 Доход в плане ${dateText(r.nextDate)}: ${r.nextAmount === null ? "сумма не указана" : rub(r.nextAmount)} (ожидаемый, ещё не получен)`]);
+    blocks.push([
+      `🗓 Доход в плане ${dateText(r.nextDate)}: ${r.nextAmount === null ? "сумма не указана" : rub(r.nextAmount)} (ожидаемый, ещё не получен)`,
+    ]);
   else blocks.push(["Ближайший доход не задан."]);
   if (on.payments && r.payments.length)
     blocks.push([
@@ -247,7 +251,6 @@ export function reportHtml(r: BalanceReport, chosen?: Partial<Sections>) {
       lines.push(
         `За ${rate.days} дн.: +${rub(rate.income)} / −${rub(rate.outflow)} · разница ${delta > 0 ? "+" : delta < 0 ? "−" : ""}${rub(Math.abs(delta))}`,
       );
-
     }
     blocks.push(lines);
   }
@@ -256,13 +259,19 @@ export function reportHtml(r: BalanceReport, chosen?: Partial<Sections>) {
     if (!r.nextDate) lines.push("Нет даты дохода — срок для сравнения не задан.");
     else if (r.rates[1]?.expense == null) lines.push("Недостаточно записей для сценария.");
     else {
-      lines.push(`Если следующие дни будут похожи на последние 14: ≈ ${rub(r.rates[1].expense)} обычных трат в день, плюс платежи по плану.`);
-      lines.push(r.enough === null
-        ? "Дата дохода за пределами расчёта — сравнение пока недоступно."
-        : r.enough
-          ? "В этом сценарии текущего остатка достаточно до ожидаемого дохода."
-          : "В этом сценарии текущего остатка может не хватить до ожидаемого дохода.");
-      lines.push("Разовые покупки учитываются в темпе, если вы не пометили их отдельно. Запасы дома сценарий не оценивает.");
+      lines.push(
+        `Если следующие дни будут похожи на последние 14: ≈ ${rub(r.rates[1].expense)} обычных трат в день, плюс платежи по плану.`,
+      );
+      lines.push(
+        r.enough === null
+          ? "Дата дохода за пределами расчёта — сравнение пока недоступно."
+          : r.enough
+            ? "В этом сценарии текущего остатка достаточно до ожидаемого дохода."
+            : "В этом сценарии текущего остатка может не хватить до ожидаемого дохода.",
+      );
+      lines.push(
+        "Разовые покупки учитываются в темпе, если вы не пометили их отдельно. Запасы дома сценарий не оценивает.",
+      );
     }
     lines.push("Это условный сценарий, не прогноз повторения покупок; накопления не используются.");
     blocks.push(lines);

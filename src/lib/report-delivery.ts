@@ -82,7 +82,8 @@ const TEXTS: Record<string, string> = {
 };
 export function reportError(e: unknown, sending = true) {
   const code = e instanceof Error ? e.message : "";
-  if (code === "tg-offline" && !sending) return "Нет интернета. Подключитесь к сети и повторите проверку бота.";
+  if (code === "tg-offline" && !sending)
+    return "Нет интернета. Подключитесь к сети и повторите проверку бота.";
   if (code === "tg-network" && !sending)
     return "Не удалось получить ответ Telegram. Проверьте доступ к Telegram на этом устройстве и повторите проверку. Эта проверка не отправляет сводку.";
   if (code === "tg-conflict")
@@ -212,7 +213,9 @@ async function sendOnDevice(daily: boolean) {
     const current = reportSettings();
     if (current.token !== token) return false;
     const first = failed[0];
-    const uncertainDelivery = failed.some((f) => f.error instanceof TgError && f.error.code === "tg-network");
+    const uncertainDelivery = failed.some(
+      (f) => f.error instanceof TgError && f.error.code === "tg-network",
+    );
     if (first && failed.length === targets.length) {
       storeReportSettings({ ...current, error: reportError(first.error), uncertainDelivery });
       throw first.error;

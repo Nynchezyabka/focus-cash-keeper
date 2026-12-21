@@ -116,7 +116,7 @@ describe("daily report delivery", () => {
     expect(reportSettings().lastSent).toBeTruthy();
   });
   it("uses the same section choices when sending", async () => {
-    storeReportSettings({ ...reportSettings(), sections: { balance: false, forecast: false } });
+    storeReportSettings({ ...reportSettings(), sections: { balance: false, scenario: false } });
     mockFetch.mockResolvedValue(ok());
     await sendReport();
     const body = mockFetch.mock.calls[0]?.[1]?.body as URLSearchParams;
@@ -220,14 +220,25 @@ describe("own bot setup and isolation", () => {
   });
 });
 
-
 describe("Telegram diagnostics without delivery", () => {
   it("only checks bot and selected chats, never sends a report or changes delivery markers", async () => {
-    storeReportSettings({ ...reportSettings(), uncertainDelivery: true, chats: [{ id: 123, name: "Я", on: true }, { id: 456, name: "Друг", on: false }] });
-    mockFetch.mockResolvedValueOnce(ok({ first_name: "Бот", username: "budget_bot" })).mockResolvedValueOnce(ok({ id: 123, first_name: "Я" }));
+    storeReportSettings({
+      ...reportSettings(),
+      uncertainDelivery: true,
+      chats: [
+        { id: 123, name: "Я", on: true },
+        { id: 456, name: "Друг", on: false },
+      ],
+    });
+    mockFetch
+      .mockResolvedValueOnce(ok({ first_name: "Бот", username: "budget_bot" }))
+      .mockResolvedValueOnce(ok({ id: 123, first_name: "Я" }));
     expect((await checkRecipients()).count).toBe(1);
     expect(mockFetch).toHaveBeenCalledTimes(2);
-    expect(mockFetch.mock.calls.map((c) => String(c[0]).split("/").pop())).toEqual(["getMe", "getChat"]);
+    expect(mockFetch.mock.calls.map((c) => String(c[0]).split("/").pop())).toEqual([
+      "getMe",
+      "getChat",
+    ]);
     expect(reportSettings().lastSent).toBeUndefined();
     expect(reportSettings().uncertainDelivery).toBe(true);
   });

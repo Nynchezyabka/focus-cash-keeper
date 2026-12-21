@@ -129,10 +129,19 @@ function Today({ s }: { s: State }) {
               Потрачено сегодня {rub(c.spentToday)}
             </p>
           )}
-          <div className="mt-5 overflow-hidden rounded-2xl border border-border bg-card text-left" aria-label="Ориентиры по текущему плану">
+          <div
+            className="mt-5 overflow-hidden rounded-2xl border border-border bg-card text-left"
+            aria-label="Ориентиры по текущему плану"
+          >
             <div className="flex items-center justify-between pl-4 pr-2 pt-2">
               <p className="text-xs text-muted-foreground">По текущему плану</p>
-              <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full text-muted-foreground" aria-label="Как рассчитаны ориентиры" onClick={() => setDialog("rhythm")}>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9 rounded-full text-muted-foreground"
+                aria-label="Как рассчитаны ориентиры"
+                onClick={() => setDialog("rhythm")}
+              >
                 <Info className="h-4 w-4" />
               </Button>
             </div>
@@ -142,14 +151,23 @@ function Today({ s }: { s: State }) {
                 <p className="mt-1 text-[clamp(1.125rem,5.2vw,1.5rem)] font-medium tracking-tight tabular-nums">
                   {tomorrow.amount !== null ? <>≈&nbsp;{rub(tomorrow.amount)}</> : "—"}
                 </p>
-                {tomorrow.amount === null && <p className="mt-1 text-xs text-muted-foreground">{tomorrow.reason === "income" ? "Ожидается доход" : "Нет даты дохода"}</p>}
+                {tomorrow.amount === null && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {tomorrow.reason === "income" ? "Ожидается доход" : "Нет даты дохода"}
+                  </p>
+                )}
               </div>
               <div aria-label="Ориентир на неделю" className="min-w-0 border-l border-border px-4">
-                <p className="text-xs text-muted-foreground">На&nbsp;{c.hasIncomeDate ? Math.min(7, c.days) : 7}&nbsp;{plural(c.hasIncomeDate ? Math.min(7, c.days) : 7, "день", "дня", "дней")}</p>
+                <p className="text-xs text-muted-foreground">
+                  На&nbsp;{c.hasIncomeDate ? Math.min(7, c.days) : 7}&nbsp;
+                  {plural(c.hasIncomeDate ? Math.min(7, c.days) : 7, "день", "дня", "дней")}
+                </p>
                 <p className="mt-1 text-[clamp(1.125rem,5.2vw,1.5rem)] font-medium tracking-tight tabular-nums">
                   {c.hasIncomeDate ? <>≈&nbsp;{rub(c.week)}</> : "—"}
                 </p>
-                {!c.hasIncomeDate && <p className="mt-1 text-xs text-muted-foreground">Нет даты дохода</p>}
+                {!c.hasIncomeDate && (
+                  <p className="mt-1 text-xs text-muted-foreground">Нет даты дохода</p>
+                )}
               </div>
             </div>
           </div>
@@ -167,7 +185,9 @@ function Today({ s }: { s: State }) {
                   : "Календарь доходов и платежей"}
               </span>
               <span className="block text-xs text-muted-foreground">
-                {c.hasIncomeDate ? "Известные даты поступлений и платежей" : "Добавьте дату дохода, чтобы рассчитать дневной ориентир"}
+                {c.hasIncomeDate
+                  ? "Известные даты поступлений и платежей"
+                  : "Добавьте дату дохода, чтобы рассчитать дневной ориентир"}
               </span>
             </span>
             <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
@@ -324,18 +344,47 @@ function Today({ s }: { s: State }) {
 
       <Dialog open={dialog === "rhythm"} onOpenChange={(open) => !open && setDialog(null)}>
         <DialogContent className="max-h-[85vh] max-w-sm overflow-y-auto">
-          <DialogHeader><DialogTitle>Как рассчитаны ориентиры</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Как рассчитаны ориентиры</DialogTitle>
+          </DialogHeader>
           <div className="space-y-3 text-sm">
             {tomorrow.amount !== null ? (
-              <p>Завтра ≈&nbsp;{rub(tomorrow.amount)}, если сегодня больше не&nbsp;тратить. Новые траты и&nbsp;изменения плана пересчитают сумму.</p>
-            ) : <p>{tomorrow.reason === "income" ? "Завтра ожидается доход. Ориентир появится после подтверждения поступления." : "Дата дохода не указана — дневного прогноза нет. Добавьте её в календарь."}</p>}
-            {c.hasIncomeDate && <>
-              <p>На&nbsp;{Math.min(7, c.days)}&nbsp;{plural(Math.min(7, c.days), "день", "дня", "дней")} ≈&nbsp;{rub(c.week)} по&nbsp;текущему плану. Это не&nbsp;завтрашняя сумма, умноженная на&nbsp;семь: учитываются ближайшие платежи и&nbsp;дата дохода.</p>
-              <p>Ориентир сегодня {rub(c.dailyNorm)}{c.carry >= 1 ? `: норма ${rub(c.baseNorm)} + ${rub(c.carry)} с прошлых дней` : ""}. Потрачено сегодня {rub(c.spentToday)}.</p>
-            </>}
-            <p>На&nbsp;карте и&nbsp;наличными {rub(c.total)}. В&nbsp;резерве {rub(c.setAside)}; подробности — в&nbsp;плитке «Отложено на&nbsp;платежи».</p>
+              <p>
+                Завтра ≈&nbsp;{rub(tomorrow.amount)}, если сегодня больше не&nbsp;тратить. Новые
+                траты и&nbsp;изменения плана пересчитают сумму.
+              </p>
+            ) : (
+              <p>
+                {tomorrow.reason === "income"
+                  ? "Завтра ожидается доход. Ориентир появится после подтверждения поступления."
+                  : "Дата дохода не указана — дневного прогноза нет. Добавьте её в календарь."}
+              </p>
+            )}
+            {c.hasIncomeDate && (
+              <>
+                <p>
+                  На&nbsp;{Math.min(7, c.days)}&nbsp;
+                  {plural(Math.min(7, c.days), "день", "дня", "дней")} ≈&nbsp;{rub(c.week)}{" "}
+                  по&nbsp;текущему плану. Это не&nbsp;завтрашняя сумма, умноженная на&nbsp;семь:
+                  учитываются ближайшие платежи и&nbsp;дата дохода.
+                </p>
+                <p>
+                  Ориентир сегодня {rub(c.dailyNorm)}
+                  {c.carry >= 1
+                    ? `: норма ${rub(c.baseNorm)} + ${rub(c.carry)} с прошлых дней`
+                    : ""}
+                  . Потрачено сегодня {rub(c.spentToday)}.
+                </p>
+              </>
+            )}
+            <p>
+              На&nbsp;карте и&nbsp;наличными {rub(c.total)}. В&nbsp;резерве {rub(c.setAside)};
+              подробности — в&nbsp;плитке «Отложено на&nbsp;платежи».
+            </p>
           </div>
-          <Button variant="secondary" onClick={() => setDialog(null)}>Понятно</Button>
+          <Button variant="secondary" onClick={() => setDialog(null)}>
+            Понятно
+          </Button>
         </DialogContent>
       </Dialog>
       <BuyDialog open={dialog === "buy"} onClose={() => setDialog(null)} />
@@ -810,8 +859,12 @@ function ExpenseDialog({
         <CategoryPicker value={category} onPick={setCategory} />
         {!family && (
           <details>
-            <summary className="cursor-pointer text-sm text-muted-foreground">Разовая закупка или запас</summary>
-            <div className="pt-2"><RateExclusion value={excludeFromRate} onChange={setExcludeFromRate} /></div>
+            <summary className="cursor-pointer text-sm text-muted-foreground">
+              Разовая закупка или запас
+            </summary>
+            <div className="pt-2">
+              <RateExclusion value={excludeFromRate} onChange={setExcludeFromRate} />
+            </div>
           </details>
         )}
         <Button className="h-12 rounded-2xl" disabled={!category || !amount.trim()} onClick={save}>
@@ -1201,8 +1254,8 @@ function PocketDialog({
           <>
             {partial && (
               <p role="status" className="rounded-xl bg-secondary p-3 text-sm">
-                Ответ ИИ пришёл с ошибкой или не целиком. Прочитанные траты сохранены
-                в списке ниже. Сверьте их со скриншотом: недостающие можно записать отдельно.
+                Ответ ИИ пришёл с ошибкой или не целиком. Прочитанные траты сохранены в списке ниже.
+                Сверьте их со скриншотом: недостающие можно записать отдельно.
               </p>
             )}
             {items.length > 0 && (
