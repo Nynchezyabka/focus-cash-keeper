@@ -34,6 +34,7 @@ export interface ReportSettings {
   attemptedDay?: string;
   error?: string;
   uncertainDelivery?: boolean;
+  testResult?: { at: string; text: string; ok: boolean; uncertain: boolean };
 }
 let cached: ReportSettings | undefined;
 const listeners = new Set<() => void>();
@@ -76,6 +77,7 @@ const TEXTS: Record<string, string> = {
   "tg-busy": "Telegram просит подождать. Повторите через минуту.",
   "tg-unavailable": "Telegram сейчас не отвечает. Повторите позже или скопируйте сводку.",
   "tg-rejected": "Telegram не принял сообщение. Повторите позже или скопируйте сводку.",
+  "report-sending": "Уже идёт отправка. Дождитесь её завершения.",
   "report-no-bot": "Бот не подключён. Вставьте токен из @BotFather.",
   "report-no-recipients": "Отметьте хотя бы одного получателя.",
   "report-chat-id": "ID чата — только цифры; у групп перед ними стоит минус.",
@@ -146,6 +148,7 @@ export function chooseRecipient(id: number, on: boolean) {
   const settings = reportSettings();
   storeReportSettings({
     ...settings,
+    testResult: undefined,
     chats: (settings.chats ?? []).map((c) => (c.id === id ? { ...c, on } : c)),
   });
 }
@@ -155,6 +158,46 @@ export function disconnectBot() {
   storeReportSettings(sections ? { sections } : {});
 }
 let sending = false;
+const TEST_TEXT = "Бережный бюджет: тестовое сообщение. Связь с этим чатом работает. Это не сводка; данные бюджета не отправлялись.";
+/** Explicit test only; never reads the budget or changes daily delivery markers. */
+export async function sendTestMessage() {
+  const run = async () => {
+    if (sending) throw new Error("report-sending");
+    const settings = reportSettings();
+    if (!settings.token) throw new Error("report-no-bot");
+    const targets = (settings.chats ?? []).filter((c) => c.on);
+    if (!targets.length) throw new Error("report-no-recipients");
+    sending = true;
+    try {
+      const results: string[] = [];
+      let success = 0;
+      let uncertain = false;
+      for (const chat of targets) {
+        try {
+          await sendMessage(settings.token, chat.id, TEST_TEXT, TEST_TEXT, location.origin);
+          success++;
+          results.push(`${chat.name}: Telegram подтвердил отправку теста.`);
+        } catch (e) {
+          uncertain ||= e instanceof TgError && e.code === "tg-network";
+          results.push(`${chat.name}: ${reportError(e, true)}`);
+        }
+      }
+      const result = {
+        at: new Date().toISOString(), text: results.join(" "),
+        ok: success === targets.length, uncertain,
+      };
+      if (reportSettings().token === settings.token)
+        storeReportSettings({ ...reportSettings(), testResult: result });
+      return result;
+    } finally { sending = false; }
+  };
+  if (typeof navigator !== "undefined" && navigator.locks)
+    return navigator.locks.request(KEY + "-send", { ifAvailable: true }, (lock) => {
+      if (!lock) throw new Error("report-sending");
+      return run();
+    });
+  return run();
+}
 /** Daily sends happen once: a day is marked before sending, so an unclear failure is never retried silently. */
 export async function sendReport(daily = false) {
   if (typeof navigator !== "undefined" && navigator.locks) {

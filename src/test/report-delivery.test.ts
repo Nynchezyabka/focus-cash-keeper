@@ -9,6 +9,7 @@ import {
   reportSettings,
   storeReportSettings,
   sendReport,
+  sendTestMessage,
   reportError,
 } from "@/lib/report-delivery";
 import { cleanBackup } from "@/lib/backup";
@@ -247,5 +248,50 @@ describe("Telegram diagnostics without delivery", () => {
     await expect(checkRecipients()).rejects.toThrow("tg-network");
     expect(reportError(new Error("tg-network"), false)).toContain("не отправляет сводку");
     expect(reportError(new Error("tg-network"), true)).toContain("могло уже прийти");
+  });
+});
+
+describe("explicit Telegram test message", () => {
+  it("sends only a neutral test to selected chats without consuming the daily report", async () => {
+    storeReportSettings({ ...reportSettings(), chats: [
+      { id: 123, name: "Я", on: true }, { id: 456, name: "Друг", on: false },
+    ] });
+    mockFetch.mockResolvedValue(ok());
+    const result = await sendTestMessage();
+    expect(result.ok).toBe(true);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const body = mockFetch.mock.calls[0]?.[1]?.body as URLSearchParams;
+    expect(body.get("chat_id")).toBe("123");
+    expect(body.get("text")).toContain("тестовое сообщение");
+    expect(body.get("text")).not.toContain("1000");
+    expect(reportSettings().lastSent).toBeUndefined();
+    expect(reportSettings().attemptedDay).toBeUndefined();
+    expect(await sendReport(true)).toBe(true);
+  });
+  it("keeps per-recipient failure and uncertainty visible without automatic retry", async () => {
+    storeReportSettings({ ...reportSettings(), chats: [
+      { id: 123, name: "Я", on: true }, { id: 456, name: "Друг", on: true },
+    ] });
+    mockFetch.mockResolvedValueOnce(ok()).mockRejectedValueOnce(new Error("timeout"));
+    const result = await sendTestMessage();
+    expect(result.ok).toBe(false);
+    expect(result.uncertain).toBe(true);
+    expect(result.text).toContain("Я: Telegram подтвердил");
+    expect(result.text).toContain("Друг:");
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(reportSettings().testResult).toEqual(result);
+    expect(reportSettings().error).toBeUndefined();
+    chooseRecipient(456, false);
+    expect(reportSettings().testResult).toBeUndefined();
+  });
+  it("requires selected recipients, including for an empty budget", async () => {
+    state.balance = 0;
+    storeReportSettings({ ...reportSettings(), chats: [] });
+    await expect(sendTestMessage()).rejects.toThrow("report-no-recipients");
+    expect(mockFetch).not.toHaveBeenCalled();
+    chooseRecipient(123, true);
+    storeReportSettings({ ...reportSettings(), chats: [{ id: 123, name: "Я", on: true }] });
+    mockFetch.mockResolvedValue(ok());
+    expect((await sendTestMessage()).ok).toBe(true);
   });
 });

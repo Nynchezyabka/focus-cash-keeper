@@ -17,6 +17,7 @@ import {
   reportError,
   reportSettings,
   sendReport,
+  sendTestMessage,
   storeReportSettings,
   watchReports,
 } from "@/lib/report-delivery";
@@ -54,6 +55,7 @@ function Step({
 export function BalanceReports({ s }: { s: State }) {
   const settings = useSyncExternalStore(watchReports, reportSettings, emptyReports);
   const [busy, setBusy] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState(false);
   const [token, setToken] = useState("");
@@ -194,6 +196,28 @@ export function BalanceReports({ s }: { s: State }) {
             достаточно один раз написать боту.
           </p>
         </div>
+        <div role="status" className="space-y-1 rounded-xl border border-border p-3 text-sm">
+          <p className="font-medium">
+            {!settings.token ? "Бот не подключён" : !chosen ? "Бот сохранён — выберите получателей" : settings.testResult?.ok ? "Тест отправлен — проверьте чат в Telegram" : "Настройка готова — проверьте отправку тестом"}
+          </p>
+          {ready && <p className="text-muted-foreground">Получатели: {chats.filter((c) => c.on).map((c) => c.name).join(", ")}</p>}
+          {settings.testResult && <>
+            <p>{settings.testResult.text}</p>
+            <p className="text-xs text-muted-foreground">Проверка: {new Date(settings.testResult.at).toLocaleString("ru-RU")}. Это результат прошлой попытки, не постоянная проверка связи.</p>
+          </>}
+        </div>
+        {settings.token && <Button
+          variant="secondary"
+          disabled={busy || !chosen}
+          onClick={() => void run(async () => {
+            if (settings.testResult?.uncertain && !confirm("Тест мог уже прийти. Проверьте Telegram. Отправить тест ещё раз?")) return;
+            setTesting(true);
+            try { await sendTestMessage(); } finally { setTesting(false); }
+          }, true)}
+        >
+          <Send />{testing ? "Отправляем тест…" : "Отправить тестовое сообщение"}
+        </Button>}
+        <p className="text-xs text-muted-foreground">Тест отправляет только короткое сообщение отмеченным получателям, без сумм и данных бюджета.</p>
         <ol className="space-y-5">
           <Step n={1} done={!!settings.token} title="Подключить бота">
             {settings.token ? (
@@ -252,7 +276,7 @@ export function BalanceReports({ s }: { s: State }) {
             <Step n={2} done={chosen} title="Выбрать получателей">
               <p className="text-sm text-muted-foreground">
                 Каждый получатель открывает бота и&nbsp;нажимает «Запустить» или отправляет /start.
-                Бот не&nbsp;может написать первым. Затем нажмите «Найти чаты» и&nbsp;отметьте, кому
+                На /start этот бот не отвечает — это нормально: он только отправляет сообщения по запросу приложения. Бот не&nbsp;может написать первым. Затем нажмите «Найти чаты» и&nbsp;отметьте, кому
                 слать.
               </p>
               {botLink && (
