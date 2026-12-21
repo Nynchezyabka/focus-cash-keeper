@@ -532,7 +532,7 @@ function SharedGoals({ myName }: { myName: string }) {
                 {g.done ? " · куплено" : ""}
               </span>
               <span className="shrink-0 tabular-nums">
-                {rub(total)} из {rub(g.target)}
+                {g.target > 0 ? `${rub(total)} из ${rub(g.target)}` : rub(total)}
               </span>
             </p>
             <p className="text-xs text-muted-foreground">

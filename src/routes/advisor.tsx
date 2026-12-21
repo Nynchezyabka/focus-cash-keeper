@@ -211,7 +211,7 @@ function context(s: State, readable = false, need: FactNeeds = ALL_FACTS) {
     activeGoals(s)
       .map((g) => {
         const mine = goalSaved(s, g.id);
-        return `«${g.name}» нужно ${rub(g.target)}${g.date ? ` к ${g.date}` : ""}, ${g.family && !s.advisorNoFamily ? `мой вклад ${rub(mine)}, всего собрано вместе ${rub(familyCollected(g.id, mine))} (семейная)` : `собрано ${rub(mine)}`}`;
+        return `«${g.name}» ${g.target > 0 ? `нужно ${rub(g.target)}${g.date ? ` к ${g.date}` : ""}` : "копилка без целевой суммы"}, ${g.family && !s.advisorNoFamily ? `мой вклад ${rub(mine)}, всего собрано вместе ${rub(familyCollected(g.id, mine))} (семейная)` : `собрано ${rub(mine)}`}`;
       })
       .join(readable ? "\n" : "; ") + `${readable ? "\n" : "; "}без цели ${rub(unassigned(s))}`;
   if (readable)

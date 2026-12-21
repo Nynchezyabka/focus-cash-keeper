@@ -32,7 +32,7 @@ export function unassigned(s: State) {
 }
 /** per month to reach the target by the date */
 export function perMonth(s: State, g: Goal, now = new Date()) {
-  if (!g.date) return null;
+  if (!g.date || isPocket(g)) return null;
   const left = Math.max(0, g.target - goalSaved(s, g.id));
   const [y = 0, m = 1] = g.date.split("-").map(Number);
   const months = Math.max(1, (y - now.getFullYear()) * 12 + (m - 1 - now.getMonth()) + 1);
@@ -89,6 +89,22 @@ export function putToGoal(id: string, amount: number, from: Method | "free"): Tx
     goal: id,
   });
 }
+/**
+ * money that arrived straight into savings (cashback, interest, a deposit account):
+ * savings grow, card and cash stay the same, so «Сегодня свободно» does not change
+ */
+export function receiveToSavings(amount: number, note: string, goal?: string): Tx {
+  return addTx({
+    kind: "savings",
+    amount,
+    category: "savings",
+    note,
+    method: "card",
+    ...(goal ? { goal } : {}),
+  });
+}
+/** a pocket is a goal without a target amount: an account, cashback or reserve that is simply kept */
+export const isPocket = (g: Pick<Goal, "target">) => !(g.target > 0);
 /**
  * bought: what was collected leaves the savings, the missing part is paid from card/cash, any surplus stays «Без цели».
  * spendOwn=false (family): my part stays in savings.

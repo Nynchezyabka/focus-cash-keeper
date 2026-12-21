@@ -105,7 +105,7 @@ export function SavingsDialog({
                 {[
                   ["На карте", cardNow],
                   ["Наличными", cashNow],
-                  ["На целях", s.cushion - unassigned(s)],
+                  ["В целях и копилках", s.cushion - unassigned(s)],
                   ["Без цели", unassigned(s)],
                 ].map(([label, amount]) => (
                   <div key={label} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">

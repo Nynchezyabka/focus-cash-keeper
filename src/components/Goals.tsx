@@ -11,6 +11,7 @@ import {
   deleteGoal,
   familyCollected,
   goalSaved,
+  isPocket,
   perMonth,
   putToGoal,
   saveGoal,
@@ -43,7 +44,7 @@ const GOAL_ICONS = [
 
 const num = (v: string) => Number(v.replace(/\s/g, "").replace(",", "."));
 const monthName = (d: string) =>
-  new Date(d + "-01").toLocaleDateString("ru-RU", { month: "long", year: "numeric" });
+  new Date(d.slice(0, 7) + "-01").toLocaleDateString("ru-RU", { month: "long", year: "numeric" });
 
 export function GoalsSection({ s, onTake }: { s: State; onTake?: (id: string) => void }) {
   const [edit, setEdit] = useState<Partial<Goal> | null>(null);
@@ -55,7 +56,7 @@ export function GoalsSection({ s, onTake }: { s: State; onTake?: (id: string) =>
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2">
-        <p className="font-medium">Цели</p>
+        <p className="font-medium">Цели и копилки</p>
         <span className="text-xs text-muted-foreground">Без цели: {rub(unassigned(s))}</span>
       </div>
       {waiting.map((g) => (
@@ -88,6 +89,7 @@ export function GoalsSection({ s, onTake }: { s: State; onTake?: (id: string) =>
         const mine = goalSaved(s, g.id);
         const got = g.family ? familyCollected(g.id, mine) : mine;
         const pm = perMonth(s, g);
+        const pocket = isPocket(g);
         return (
           <div
             key={g.id}
@@ -112,13 +114,15 @@ export function GoalsSection({ s, onTake }: { s: State; onTake?: (id: string) =>
                   {g.family ? " ·\u00a0семейная" : ""}
                 </span>
                 <span className="mt-1 block tabular-nums">
-                  {rub(got)} из {rub(g.target)}
+                  {pocket ? rub(got) : `${rub(got)} из ${rub(g.target)}`}
                 </span>
-                <Progress
-                  value={Math.min(100, (got / Math.max(1, g.target)) * 100)}
-                  className="goal-progress mt-2 h-1.5"
-                />
-                {g.date && (
+                {!pocket && (
+                  <Progress
+                    value={Math.min(100, (got / Math.max(1, g.target)) * 100)}
+                    className="goal-progress mt-2 h-1.5"
+                  />
+                )}
+                {g.date && !pocket && (
                   <span className="mt-1 block text-xs text-muted-foreground">
                     К {monthName(g.date)}
                     {pm ? ` — по ${rub(pm)} в месяц` : " — успеваете"}
@@ -149,7 +153,7 @@ export function GoalsSection({ s, onTake }: { s: State; onTake?: (id: string) =>
         <GoalEditor g={edit} onClose={() => setEdit(null)} />
       ) : (
         <Button variant="outline" size="sm" className="w-full" onClick={() => setEdit({})}>
-          <Plus /> Новая цель
+          <Plus /> Новая цель или копилка
         </Button>
       )}
       {archive.length > 0 && (
@@ -194,15 +198,17 @@ function GoalActions({
           <Button size="sm" className="flex-1" onClick={() => setMode("put")}>
             Отложить
           </Button>
-          <Button size="sm" variant="secondary" className="flex-1" onClick={() => setMode("buy")}>
-            <Check /> Куплена
-          </Button>
+          {!isPocket(g) && (
+            <Button size="sm" variant="secondary" className="flex-1" onClick={() => setMode("buy")}>
+              <Check /> Куплена
+            </Button>
+          )}
           {onTake && (
             <Button size="sm" variant="outline" onClick={onTake}>
               <ArrowDownLeft /> Взять
             </Button>
           )}
-          <div className="flex justify-end gap-1">
+          <div className={`flex justify-end gap-1 ${isPocket(g) && onTake ? "col-span-2" : ""}`}>
             <Button size="icon" variant="ghost" aria-label="Изменить" onClick={onEdit}>
               <Pencil />
             </Button>
@@ -211,7 +217,7 @@ function GoalActions({
               variant="ghost"
               aria-label="Удалить"
               onClick={() => {
-                undoable("Цель удалена, деньги остались в накоплениях", deleteGoal(g.id));
+                undoable("Удалено, деньги остались в накоплениях", deleteGoal(g.id));
                 onDone();
               }}
             >
@@ -332,16 +338,20 @@ function GoalEditor({ g, onClose }: { g: Partial<Goal>; onClose: () => void }) {
     <div className="space-y-2 rounded-xl bg-muted p-3 text-sm">
       <Input
         autoFocus
-        placeholder="На что копим"
+        placeholder="Название: отпуск, инвесткопилка, кэшбэк"
         value={name}
         onChange={(e) => setName(e.target.value)}
       />
       <Input
         inputMode="decimal"
-        placeholder="Нужная сумма, ₽"
+        placeholder="Нужная сумма, ₽ (необязательно)"
         value={target}
         onChange={(e) => setTarget(e.target.value)}
+        aria-describedby="goal-target-hint"
       />
+      <p id="goal-target-hint" className="text-xs text-muted-foreground">
+        Оставьте пустым для копилки, накопительного счёта или кэшбэка — будет видна только сумма.
+      </p>
       <ColorPicker value={color} onChange={setColor} automatic="По умолчанию" />
       <fieldset>
         <legend className="mb-2 text-xs text-muted-foreground">Значок</legend>
@@ -384,12 +394,12 @@ function GoalEditor({ g, onClose }: { g: Partial<Goal>; onClose: () => void }) {
         <Button
           size="sm"
           className="flex-1"
-          disabled={!name.trim() || !(num(target) > 0)}
+          disabled={!name.trim() || (target.trim() !== "" && !(num(target) >= 0))}
           onClick={() => {
             saveGoal({
               ...g,
               name: name.trim(),
-              target: num(target),
+              target: target.trim() ? num(target) : 0,
               color,
               icon,
               date: date || undefined,

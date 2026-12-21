@@ -56,6 +56,7 @@ import {
 } from "@/lib/budget";
 import { aiName, applyFx, parseImage, parseSmart, type Parsed } from "@/lib/parse";
 import { CURRENCIES, cachedRate, currency, loadRates, toRub } from "@/lib/fx";
+import { activeGoals, receiveToSavings } from "@/lib/goals";
 import { RateExclusion } from "@/components/RateExclusion";
 import { CategoryChip, CategoryPicker, MethodToggle } from "@/components/Pickers";
 import { MicButton } from "@/components/Mic";
@@ -129,8 +130,25 @@ function Today({ s }: { s: State }) {
               Потрачено сегодня {rub(c.spentToday)}
             </p>
           )}
+          <div className="mt-5 grid grid-cols-2 gap-3">
+            <Button
+              size="lg"
+              className="h-14 rounded-2xl text-base"
+              onClick={() => setDialog("expense")}
+            >
+              <Minus /> Трата
+            </Button>
+            <Button
+              size="lg"
+              variant="secondary"
+              className="h-14 rounded-2xl text-base"
+              onClick={() => setDialog("income")}
+            >
+              <Plus /> Доход
+            </Button>
+          </div>
           <div
-            className="mt-5 overflow-hidden rounded-2xl border border-border bg-card text-left"
+            className="mt-4 overflow-hidden rounded-2xl border border-border bg-card text-left"
             aria-label="Ориентиры по текущему плану"
           >
             <div className="flex items-center justify-between pl-4 pr-2 pt-2">
@@ -252,24 +270,6 @@ function Today({ s }: { s: State }) {
             </div>
           </div>
         )}
-
-        <div className="grid grid-cols-2 gap-3">
-          <Button
-            size="lg"
-            className="h-16 rounded-2xl text-base"
-            onClick={() => setDialog("expense")}
-          >
-            <Minus /> Трата
-          </Button>
-          <Button
-            size="lg"
-            variant="secondary"
-            className="h-16 rounded-2xl text-base"
-            onClick={() => setDialog("income")}
-          >
-            <Plus /> Доход
-          </Button>
-        </div>
 
         <section className="rounded-2xl bg-card p-1 shadow-soft">
           <div className="grid grid-cols-2">
@@ -888,6 +888,10 @@ function IncomeDialog({ open, onClose, s }: { open: boolean; onClose: () => void
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [method, setMethod] = useState<Method>("card");
+  const [where, setWhere] = useState<Method | "savings">("card");
+  const [pocket, setPocket] = useState("");
+  const pockets = activeGoals(s);
+  const toSavings = where === "savings";
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-sm">
@@ -902,14 +906,66 @@ function IncomeDialog({ open, onClose, s }: { open: boolean; onClose: () => void
           onChange={(e) => setAmount(e.target.value)}
           className="h-14 text-center text-2xl"
         />
-        <MethodToggle value={method} onChange={setMethod} />
+        <fieldset className="space-y-2">
+          <legend className="mb-1 text-xs text-muted-foreground">Куда зачислить</legend>
+          <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1 text-sm">
+            {(["card", "cash", "savings"] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={where === k}
+                onClick={() => {
+                  setWhere(k);
+                  if (k !== "savings") setMethod(k);
+                }}
+                className={`flex items-center justify-center gap-1.5 rounded-lg px-1 py-2 ${where === k ? "bg-card text-foreground shadow-soft" : "text-muted-foreground"}`}
+              >
+                {k === "card" ? (
+                  <CreditCard className="h-4 w-4 shrink-0" />
+                ) : k === "cash" ? (
+                  <Banknote className="h-4 w-4 shrink-0" />
+                ) : (
+                  <PiggyBank className="h-4 w-4 shrink-0" />
+                )}
+                {k === "card" ? "Карта" : k === "cash" ? "Наличные" : "Копилка"}
+              </button>
+            ))}
+          </div>
+          {toSavings && (
+            <>
+              {pockets.length > 0 && (
+                <select
+                  aria-label="Копилка или цель"
+                  value={pocket}
+                  onChange={(e) => setPocket(e.target.value)}
+                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+                >
+                  <option value="">Накопления без цели</option>
+                  {pockets.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <p className="text-xs text-muted-foreground">
+                Деньги попадут сразу в накопления: карта, наличные и «Сегодня свободно» не
+                изменятся. Подходит для кэшбэка и процентов.
+              </p>
+            </>
+          )}
+        </fieldset>
         <Input
-          placeholder="Откуда (аванс, наличные, подработка, подарок)"
+          placeholder={
+            toSavings
+              ? "Откуда (кэшбэк, проценты)"
+              : "Откуда (аванс, наличные, подработка, подарок)"
+          }
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
-        {fam && <FamilyToggle value={family} onChange={setFam} />}
-        {planned && !family && (
+        {fam && !toSavings && <FamilyToggle value={family} onChange={setFam} />}
+        {planned && !family && !toSavings && (
           <label className="flex items-start gap-2 rounded-xl bg-secondary p-3 text-sm text-secondary-foreground">
             <input
               type="checkbox"
@@ -925,7 +981,18 @@ function IncomeDialog({ open, onClose, s }: { open: boolean; onClose: () => void
         <Button
           onClick={() => {
             const a = Number(amount.replace(",", "."));
-            if (!a) return;
+            if (!(a > 0)) return;
+            if (toSavings) {
+              const g = pockets.find((x) => x.id === pocket);
+              addedToast(
+                receiveToSavings(a, note.trim() || "Пришло в накопления", g?.id),
+                `+${rub(a)} — ${g ? `в «${g.name}»` : "в накопления"}`,
+              );
+              setAmount("");
+              setNote("");
+              onClose();
+              return;
+            }
             addedToast(
               addTx({
                 kind: "income",

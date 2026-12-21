@@ -5,7 +5,10 @@ import {
   cutGoals,
   overGoals,
   goalSaved,
+  isPocket,
   mergeGoals,
+  perMonth,
+  receiveToSavings,
   putToGoal,
   saveGoal,
   sharedGoals,
@@ -116,5 +119,39 @@ describe("family goals", () => {
     ]);
     expect(merged?.[0]?.target).toBe(120000);
     expect(getState().cushion).toBe(50000);
+  });
+});
+
+describe("pockets: goals without a target amount", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    replaceState(base());
+    setCushion(50000);
+  });
+
+  it("money received straight into a pocket grows savings and leaves card, cash and free today alone", () => {
+    const id = saveGoal({ name: "Инвесткопилка", target: 0 });
+    const before = getState();
+    const free = calc(before).freeToday;
+    receiveToSavings(300, "Кэшбэк", id);
+    const s = getState();
+    expect(isPocket(s.goals![0]!)).toBe(true);
+    expect(goalSaved(s, id)).toBe(300);
+    expect(s.cushion).toBe(50300);
+    expect(s.balance).toBe(before.balance);
+    expect(s.cash).toBe(before.cash);
+    expect(calc(s).freeToday).toBe(free);
+    expect(unassigned(s)).toBe(50000);
+  });
+
+  it("money received into savings without a pocket stays unassigned", () => {
+    receiveToSavings(300, "Проценты");
+    expect(getState().cushion).toBe(50300);
+    expect(unassigned(getState())).toBe(50300);
+  });
+
+  it("a pocket has no monthly pace even with a date", () => {
+    const id = saveGoal({ name: "Счёт", target: 0, date: "2027-06" });
+    expect(perMonth(getState(), getState().goals!.find((g) => g.id === id)!)).toBeNull();
   });
 });
