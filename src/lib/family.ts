@@ -92,6 +92,10 @@ const parse = (k: string) => {
   const [y = 2000, m = 1, d = 1] = k.split("-").map(Number);
   return new Date(y, m - 1, d);
 };
+/** Separate budgets: an exhausted allowance cannot reduce another member's money. */
+export function familyAvailableToday(s: Snapshot, now = new Date()) {
+  return Math.max(0, s.day === dayKey(now) ? s.freeToday : s.dailyNorm);
+}
 /** family numbers are always recomputed from everyone's latest data — never stored */
 export function familyTotals(members: Pick<Member, "snapshot">[], now = new Date()) {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -101,7 +105,7 @@ export function familyTotals(members: Pick<Member, "snapshot">[], now = new Date
   const tk = dayKey(today);
   const sum = (f: (s: Snapshot) => number) => known.reduce((a, s) => a + f(s), 0);
   return {
-    today: sum((s) => (s.day === tk ? s.freeToday : s.dailyNorm)),
+    today: sum((s) => familyAvailableToday(s, today)),
     nearestDays: nearest,
     untilIncome: sum((s) => Math.min(
       Math.max(0, s.total - (s.setAside ?? s.reserve)),

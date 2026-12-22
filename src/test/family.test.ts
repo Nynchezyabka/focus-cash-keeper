@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { familyTotals, snapshotOf, sharedTxs, type Snapshot } from "@/lib/family";
+import { familyAvailableToday, familyTotals, snapshotOf, sharedTxs, type Snapshot } from "@/lib/family";
 import type { State } from "@/lib/budget";
 
 const NOW = new Date(2026, 9, 16);
@@ -47,6 +47,28 @@ describe("family totals", () => {
 
   it("a member without data does not break the totals", () => {
     expect(familyTotals([{ snapshot: a }, { snapshot: null }], NOW).today).toBe(500);
+  });
+
+  it("an exhausted allowance is zero for a single member and their card", () => {
+    const exhausted = snap({ freeToday: -3757, dailyNorm: 1000 });
+    expect(familyTotals([{ snapshot: exhausted }], NOW).today).toBe(0);
+    expect(familyAvailableToday(exhausted, NOW)).toBe(0);
+    expect(exhausted.freeToday).toBe(-3757);
+  });
+
+  it("one member's overspending does not reduce another's available money", () => {
+    expect(familyTotals([
+      { snapshot: snap({ freeToday: -3757 }) },
+      { snapshot: snap({ freeToday: 5000 }) },
+    ], NOW).today).toBe(5000);
+  });
+
+  it("older snapshots use the same non-negative norm in totals and member cards", () => {
+    const older = snap({ day: "2026-10-15", freeToday: -3757, dailyNorm: 1000 });
+    expect(familyAvailableToday(older, NOW)).toBe(1000);
+    expect(familyTotals([{ snapshot: older }], NOW).today).toBe(1000);
+    expect(familyAvailableToday({ ...older, dailyNorm: -100 }, NOW)).toBe(0);
+    expect(familyTotals([{ snapshot: { ...older, dailyNorm: -100 } }], NOW).today).toBe(0);
   });
 
   it("a one-day carry is never repeated across the family interval or allowed above live free money", () => {

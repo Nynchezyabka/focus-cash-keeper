@@ -12,6 +12,7 @@ import { contributions, dropFamilyGoals, goalSaved } from "@/lib/goals";
 import { familyConfigured } from "@/lib/family-api";
 import { ownServer, setOwnServer, validServerUrl } from "@/lib/server";
 import {
+  familyAvailableToday,
   familyTotals,
   patchFamily,
   setFamily,
@@ -291,7 +292,7 @@ function Joined({ f }: { f: FamilyLocal }) {
             </p>
             {m.snapshot ? (
               <p className="mt-1 text-xs text-muted-foreground">
-                Сегодня {rub(m.snapshot.freeToday)} · на счетах {rub(m.snapshot.total)} · платежи{" "}
+                Сегодня {rub(familyAvailableToday(m.snapshot))} · на счетах {rub(m.snapshot.total)} · платежи{" "}
                 {rub(m.snapshot.reserve)} · накопления {rub(m.snapshot.cushion)}
               </p>
             ) : (
