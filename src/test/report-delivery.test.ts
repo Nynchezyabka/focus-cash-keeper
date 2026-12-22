@@ -256,7 +256,7 @@ describe("explicit Telegram test message", () => {
     storeReportSettings({ ...reportSettings(), chats: [
       { id: 123, name: "Я", on: true }, { id: 456, name: "Друг", on: false },
     ] });
-    mockFetch.mockResolvedValue(ok());
+    mockFetch.mockImplementation(async () => ok());
     const result = await sendTestMessage();
     expect(result.ok).toBe(true);
     expect(mockFetch).toHaveBeenCalledTimes(1);

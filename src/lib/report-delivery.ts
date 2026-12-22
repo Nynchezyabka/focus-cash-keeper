@@ -146,9 +146,9 @@ export async function addChat(input: string) {
 }
 export function chooseRecipient(id: number, on: boolean) {
   const settings = reportSettings();
+  const { testResult: _cleared, ...rest } = settings;
   storeReportSettings({
-    ...settings,
-    testResult: undefined,
+    ...rest,
     chats: (settings.chats ?? []).map((c) => (c.id === id ? { ...c, on } : c)),
   });
 }

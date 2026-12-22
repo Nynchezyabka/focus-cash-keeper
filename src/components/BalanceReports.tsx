@@ -198,7 +198,13 @@ export function BalanceReports({ s }: { s: State }) {
         </div>
         <div role="status" className="space-y-1 rounded-xl border border-border p-3 text-sm">
           <p className="font-medium">
-            {!settings.token ? "Бот не подключён" : !chosen ? "Бот сохранён — выберите получателей" : settings.testResult?.ok ? "Тест отправлен — проверьте чат в Telegram" : "Настройка готова — проверьте отправку тестом"}
+            {!settings.token
+              ? "Бот не\u00A0подключён"
+              : !chosen
+                ? "Бот сохранён — отметьте получателей"
+                : settings.testResult?.ok
+                  ? "Тест отправлен — проверьте чат в\u00A0Telegram"
+                  : "Настройка готова — проверьте отправку тестом"}
           </p>
           {ready && <p className="text-muted-foreground">Получатели: {chats.filter((c) => c.on).map((c) => c.name).join(", ")}</p>}
           {settings.testResult && <>
@@ -206,18 +212,36 @@ export function BalanceReports({ s }: { s: State }) {
             <p className="text-xs text-muted-foreground">Проверка: {new Date(settings.testResult.at).toLocaleString("ru-RU")}. Это результат прошлой попытки, не постоянная проверка связи.</p>
           </>}
         </div>
-        {settings.token && <Button
-          variant="secondary"
-          disabled={busy || !chosen}
-          onClick={() => void run(async () => {
-            if (settings.testResult?.uncertain && !confirm("Тест мог уже прийти. Проверьте Telegram. Отправить тест ещё раз?")) return;
-            setTesting(true);
-            try { await sendTestMessage(); } finally { setTesting(false); }
-          }, true)}
-        >
-          <Send />{testing ? "Отправляем тест…" : "Отправить тестовое сообщение"}
-        </Button>}
-        <p className="text-xs text-muted-foreground">Тест отправляет только короткое сообщение отмеченным получателям, без сумм и данных бюджета.</p>
+        {settings.token && (
+          <div className="space-y-1.5">
+            <Button
+              variant="secondary"
+              disabled={busy || !chosen}
+              onClick={() =>
+                void run(async () => {
+                  if (
+                    settings.testResult?.uncertain &&
+                    !confirm("Тест мог уже прийти. Проверьте Telegram. Отправить тест ещё раз?")
+                  )
+                    return;
+                  setTesting(true);
+                  try {
+                    await sendTestMessage();
+                  } finally {
+                    setTesting(false);
+                  }
+                }, true)
+              }
+            >
+              <Send />
+              {testing ? "Отправляем тест…" : "Отправить тестовое сообщение"}
+            </Button>
+            <p className="text-xs text-muted-foreground">
+              Тест отправляет только короткое сообщение отмеченным получателям, без&nbsp;сумм
+              и&nbsp;данных бюджета.
+            </p>
+          </div>
+        )}
         <ol className="space-y-5">
           <Step n={1} done={!!settings.token} title="Подключить бота">
             {settings.token ? (
