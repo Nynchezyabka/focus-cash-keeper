@@ -23,7 +23,26 @@ export interface Link {
   lastError?: string | undefined;
   lastErrorAt?: string | undefined;
   noAccess?: boolean;
+  /** fingerprint of this device's budget at the last successful sync: tells real edits from a stale flag */
+  base?: string;
+  /** rev of the copy in the vault seen at the last sync; revs are millisecond timestamps */
+  remoteAt?: number;
+  /** rev of this device's own last push */
+  pushedRev?: number;
+  /** both sides changed: sync waits for the person to choose */
+  conflict?: SyncConflict | undefined;
 }
+export interface BudgetSummary {
+  txs: number;
+  last?: string;
+  money: number;
+}
+export interface SyncConflict {
+  local: BudgetSummary;
+  remote: BudgetSummary;
+  remoteAt: number;
+}
+export const CONFLICT_TEXT = "Бюджеты на устройствах различаются — выберите, какой оставить";
 
 /** Human-readable reason for a failed sync/pairing step. */
 export function syncErrorText(e: unknown): string {
@@ -41,7 +60,8 @@ export function syncErrorText(e: unknown): string {
     return "На сервере не настроена синхронизация (нужно выполнить device-sync.sql)";
   if (/rpc (401|403)/.test(m)) return "Сервер отказал в доступе";
   if (/rpc 5\d\d/.test(m)) return "Сервер временно недоступен";
-  if (/failed to fetch|networkerror|load failed|offline/i.test(m)) return "Нет связи с сервером";
+  if (/failed to fetch|networkerror|load failed|offline/i.test(m))
+    return "Нет связи с сервером синхронизации";
   return "Не удалось сверить: " + m.slice(0, 120);
 }
 const KEY = "berezhny-device-sync";
@@ -79,18 +99,24 @@ export const useLink = () =>
 async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   const sv = activeServer();
   if (!sv) throw new Error("not-configured");
-  let r: Response;
+  let r: Response, t: string;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 45000);
   try {
     r = await fetch(`${sv.url}/rest/v1/rpc/${fn}`, {
       method: "POST",
       headers: { apikey: sv.key, "Content-Type": "application/json" },
       body: JSON.stringify(args),
+      signal: ctl.signal,
     });
+    // a connection cut while the body arrives is the same "no connection" for the person
+    t = await r.text();
   } catch {
     throw new Error("offline");
+  } finally {
+    clearTimeout(timer);
   }
-  if (!r.ok) throw new Error(`rpc ${r.status}: ${await r.text()}`);
-  const t = await r.text();
+  if (!r.ok) throw new Error(`rpc ${r.status}: ${t}`);
   return (t ? JSON.parse(t) : null) as T;
 }
 
@@ -116,18 +142,61 @@ export function isEmptyBudget(s: Partial<State> | null | undefined): boolean {
     (s.goals?.length ?? 0) === 0
   );
 }
-/** what sync should do with a fetched copy: never let an empty budget overwrite a filled one */
-export function syncDecision(
-  local: State,
-  remote: State | null,
-  remoteNewer: boolean,
-  localWins: boolean,
-): "pull" | "push" | "idle" {
-  const le = isEmptyBudget(local);
-  if (remote && le && !isEmptyBudget(remote)) return "pull";
-  if (remote && !le && isEmptyBudget(remote)) return "push";
-  if (remoteNewer && !localWins) return "pull";
-  return localWins || !remote ? "push" : "idle";
+/** fields the app rewrites by itself or keeps per device: they never count as the person's edit */
+const AUTO_FIELDS = ["carryLog", "lastBackup", "overspendHandled"];
+const DEVICE_AI_FIELDS = ["apiKey", "advisorApiKey", "connections", "connId", "advisorConnId"];
+function canon(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(canon);
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>,
+      r: Record<string, unknown> = {};
+    for (const k of Object.keys(o).sort()) if (o[k] !== undefined) r[k] = canon(o[k]);
+    return r;
+  }
+  return v;
+}
+/** the same budget gives the same fingerprint on every device, whatever the key order */
+export async function budgetFingerprint(s: Partial<State>): Promise<string> {
+  const o: Record<string, unknown> = { ...s };
+  for (const k of AUTO_FIELDS) delete o[k];
+  const ai: Record<string, unknown> = { ...(s.ai as Record<string, unknown> | undefined) };
+  for (const k of DEVICE_AI_FIELDS) delete ai[k];
+  o["ai"] = ai;
+  const bytes = new TextEncoder().encode(JSON.stringify(canon(o)));
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+export function budgetSummary(s: Partial<State>): BudgetSummary {
+  const n = (v: unknown) => (typeof v === "number" ? v : 0);
+  let last = "";
+  for (const t of s.txs ?? []) if (typeof t.date === "string" && t.date > last) last = t.date;
+  return { txs: s.txs?.length ?? 0, money: n(s.balance) + n(s.cash), ...(last ? { last } : {}) };
+}
+export type SyncAction = "pull" | "push" | "idle" | "conflict";
+/**
+ * What sync does with the copy in the vault. An empty budget never replaces a filled one,
+ * and when both sides were edited nothing is replaced until the person chooses.
+ */
+export function syncDecision(p: {
+  localEmpty: boolean;
+  /** null: the vault holds nothing yet */
+  remoteEmpty: boolean | null;
+  remoteNewer: boolean;
+  localChanged: boolean;
+  /** both budgets are the same */
+  same: boolean;
+  /** the vault copy is newer but its budget is the one this device last synced */
+  remoteSameAsBase: boolean;
+  force?: "push" | "pull" | undefined;
+}): SyncAction {
+  if (p.remoteEmpty === null) return "push";
+  if (p.localEmpty && !p.remoteEmpty) return "pull";
+  if (!p.localEmpty && p.remoteEmpty) return "push";
+  if (p.force) return p.force;
+  if (p.same) return "idle";
+  if (!p.remoteNewer) return p.localChanged ? "push" : "idle";
+  if (!p.localChanged) return "pull";
+  return p.remoteSameAsBase ? "push" : "conflict";
 }
 export const SNAPSHOT_KEY = "berezhny-budget-before-sync";
 let applying = false;
@@ -199,15 +268,31 @@ export async function pollPairing(
     });
     if (remote) {
       const incoming = await open<State>(key, remote.blob);
-      if (isEmptyBudget(incoming) && !isEmptyBudget(getState())) {
-        // the phone is empty: keep this budget and send it to the phone instead
+      const mine = getState();
+      if (isEmptyBudget(incoming) && !isEmptyBudget(mine)) {
+        // the other device is empty: keep this budget and send it there instead
         setLink({ ...creds, rev: remote.rev, dirty: true, dirtyAt: Date.now() });
         await syncDevices(true);
         onStage?.("done");
         return true;
       }
-      applyRemote(incoming);
-      setLink({ ...creds, rev: remote.rev, dirty: false, lastSync: new Date().toISOString() });
+      const same = (await budgetFingerprint(mine)) === (await budgetFingerprint(incoming));
+      if (!isEmptyBudget(mine) && !same) {
+        // two different filled budgets: link the devices, replace nothing, let the person choose
+        setLink({ ...creds, rev: 0, dirty: true, dirtyAt: Date.now() });
+        await syncDevices();
+        onStage?.("done");
+        return true;
+      }
+      if (!same) applyRemote(incoming);
+      setLink({
+        ...creds,
+        rev: remote.rev,
+        remoteAt: remote.rev,
+        dirty: false,
+        base: await budgetFingerprint(getState()),
+        lastSync: new Date().toISOString(),
+      });
       onStage?.("done");
       return true;
     }
@@ -227,14 +312,12 @@ let busy = false;
 async function waitIdle() {
   for (let i = 0; i < 50 && busy; i++) await new Promise((r) => setTimeout(r, 200));
 }
-export type SyncResult = { ok: true } | { ok: false; error: string };
-export async function syncDevices(forcePush = false): Promise<SyncResult> {
+export type SyncResult = { ok: true } | { ok: false; error: string; conflict?: true };
+/** force: true or "push" keeps this device's budget, "pull" takes the copy from the vault */
+export async function syncDevices(force: boolean | "push" | "pull" = false): Promise<SyncResult> {
   const l = getLink();
   if (!l) return { ok: false, error: "Устройство не подключено" };
-  if (typeof navigator !== "undefined" && !navigator.onLine) {
-    patch({ lastError: "Нет связи с сервером", lastErrorAt: new Date().toISOString() });
-    return { ok: false, error: "Нет связи с сервером" };
-  }
+  // navigator.onLine is not trusted: it sticks to "offline" in installed apps, so always try
   if (busy) {
     await waitIdle();
     if (busy) return { ok: false, error: "Сверка уже идёт" };
@@ -246,19 +329,44 @@ export async function syncDevices(forcePush = false): Promise<SyncResult> {
       p_id: l.id,
       p_token: l.token,
     });
-    const remoteNewer = !!remote && remote.rev > l.rev;
     const remoteState = remote ? await open<State>(key, remote.blob) : null;
-    // both changed: the later change wins (last write wins); empty never beats filled
-    const localWins = forcePush || (l.dirty && (!remoteNewer || (l.dirtyAt ?? 0) > remote!.rev));
-    const action = syncDecision(getState(), remoteState, remoteNewer, localWins);
+    const local = getState();
+    const lf = await budgetFingerprint(local);
+    const rf = remoteState ? await budgetFingerprint(remoteState) : null;
+    const remoteNewer = !!remote && remote.rev > l.rev;
+    const action = syncDecision({
+      localEmpty: isEmptyBudget(local),
+      remoteEmpty: remoteState ? isEmptyBudget(remoteState) : null,
+      remoteNewer,
+      // links made before fingerprints existed fall back to the edit flag
+      localChanged: l.base ? lf !== l.base : l.dirty,
+      same: rf === lf,
+      remoteSameAsBase: !!l.base && rf === l.base,
+      force: force === true ? "push" : force || undefined,
+    });
+    const done = { lastSync: new Date().toISOString(), lastError: undefined, noAccess: false };
+    if (action === "conflict") {
+      patch({
+        lastError: undefined,
+        noAccess: false,
+        remoteAt: remote!.rev,
+        conflict: {
+          local: budgetSummary(local),
+          remote: budgetSummary(remoteState!),
+          remoteAt: remote!.rev,
+        },
+      });
+      return { ok: false, error: CONFLICT_TEXT, conflict: true };
+    }
     if (action === "pull") {
       applyRemote(remoteState!);
       patch({
+        ...done,
         rev: remote!.rev,
+        remoteAt: remote!.rev,
         dirty: false,
-        lastSync: new Date().toISOString(),
-        lastError: undefined,
-        noAccess: false,
+        base: await budgetFingerprint(getState()),
+        conflict: undefined,
       });
       return { ok: true };
     }
@@ -267,17 +375,29 @@ export async function syncDevices(forcePush = false): Promise<SyncResult> {
       await rpc("device_vault_push", {
         p_id: l.id,
         p_token: l.token,
-        p_blob: await seal(key, outgoing(getState())),
+        p_blob: await seal(key, outgoing(local)),
         p_rev: rev,
       });
+      // an edit made while the copy was on its way stays marked and goes with the next sync
       patch({
+        ...done,
         rev,
-        dirty: false,
-        lastSync: new Date().toISOString(),
-        lastError: undefined,
-        noAccess: false,
+        remoteAt: rev,
+        pushedRev: rev,
+        dirty: getState() !== local,
+        base: lf,
+        conflict: undefined,
       });
-    } else patch({ lastSync: new Date().toISOString(), lastError: undefined, noAccess: false });
+      return { ok: true };
+    }
+    patch({
+      ...done,
+      rev: remoteNewer ? remote!.rev : l.rev,
+      ...(remote ? { remoteAt: remote.rev } : {}),
+      dirty: getState() !== local,
+      base: lf,
+      conflict: undefined,
+    });
     return { ok: true };
   } catch (e) {
     const error = syncErrorText(e);
@@ -292,6 +412,9 @@ export async function syncDevices(forcePush = false): Promise<SyncResult> {
     busy = false;
   }
 }
+/** the person's answer when both devices hold different budgets */
+export const resolveConflict = (keep: "local" | "remote") =>
+  syncDevices(keep === "local" ? "push" : "pull");
 
 let started = false;
 let pairing = false;
