@@ -1,23 +1,26 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { Camera, Laptop, Lock, RefreshCw, Smartphone, Unlink } from "lucide-react";
+import { Camera, Download, Lock, RefreshCw, Unlink, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Shell, meta } from "@/components/Shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { getState } from "@/lib/budget";
+import { getState, rub } from "@/lib/budget";
 import { familyConfigured } from "@/lib/family-api";
 import {
   beforeSyncSnapshot,
   restoreBeforeSync,
   answerPairing,
+  getLink,
   pollPairing,
+  resolveConflict,
   setPairing,
   syncDevices,
   syncErrorText,
   unlink,
   useLink,
+  type BudgetSummary,
   type PairStage,
 } from "@/lib/device-sync";
 import { newPairCode, normCode, showCode } from "@/lib/vault-crypto";
@@ -33,12 +36,17 @@ export const Route = createFileRoute("/devices")({
 
 const PREFIX = "BEREZHNY-SYNC:";
 
+const when = (d: string | number) =>
+  new Date(d).toLocaleString("ru-RU", {
+    day: "numeric",
+    month: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
 function Devices() {
   const link = useLink();
-  const [mode, setMode] = useState<"phone" | "computer" | null>(null);
-  useEffect(() => {
-    setMode(window.matchMedia("(min-width: 1024px)").matches ? "computer" : "phone");
-  }, []);
+  const [mode, setMode] = useState<"give" | "take" | null>(null);
   if (!familyConfigured())
     return (
       <p className="rounded-2xl bg-secondary p-4 text-sm text-secondary-foreground">
@@ -54,22 +62,99 @@ function Devices() {
         ИИ не передаётся.
       </p>
       {link && <Linked />}
-      <div className="grid grid-cols-2 gap-2">
-        <Button
-          variant={mode === "phone" ? "default" : "secondary"}
-          onClick={() => setMode("phone")}
-        >
-          <Smartphone /> Это телефон
+      <section className="space-y-3">
+        <div>
+          <h2 className="text-base font-medium">
+            {link ? "Подключить ещё одно устройство" : "Связать два устройства"}
+          </h2>
+          <p className="text-sm text-muted-foreground">Выберите, где сейчас лежит нужный бюджет.</p>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Button
+            variant={mode === "give" ? "default" : "secondary"}
+            className="h-auto flex-col items-start gap-1 whitespace-normal py-3 text-left"
+            aria-pressed={mode === "give"}
+            onClick={() => setMode("give")}
+          >
+            <span className="flex items-center gap-2 font-medium">
+              <Upload /> Отдать бюджет отсюда
+            </span>
+            <span className="text-xs font-normal opacity-80">Нужный бюджет на этом устройстве</span>
+          </Button>
+          <Button
+            variant={mode === "take" ? "default" : "secondary"}
+            className="h-auto flex-col items-start gap-1 whitespace-normal py-3 text-left"
+            aria-pressed={mode === "take"}
+            onClick={() => setMode("take")}
+          >
+            <span className="flex items-center gap-2 font-medium">
+              <Download /> Получить бюджет сюда
+            </span>
+            <span className="text-xs font-normal opacity-80">Нужный бюджет на другом устройстве</span>
+          </Button>
+        </div>
+      </section>
+      {mode === "take" && <ShowCode />}
+      {mode === "give" && <Scan />}
+    </div>
+  );
+}
+
+function Summary({ title, v, note }: { title: string; v: BudgetSummary; note?: string }) {
+  return (
+    <div className="rounded-xl bg-background p-3 text-sm">
+      <p className="font-medium">{title}</p>
+      <p>Операций: {v.txs}</p>
+      <p>Последняя: {v.last ? when(v.last) : "нет"}</p>
+      <p>Карта и наличные: {rub(v.money)}</p>
+      {note && <p className="text-xs text-muted-foreground">{note}</p>}
+    </div>
+  );
+}
+
+function Conflict() {
+  const c = useLink()?.conflict;
+  const [busy, setBusy] = useState(false);
+  if (!c) return null;
+  const choose = (keep: "local" | "remote") => {
+    setBusy(true);
+    void resolveConflict(keep)
+      .then((r) =>
+        toast(
+          r.ok
+            ? keep === "local"
+              ? "Оставлен бюджет с этого устройства"
+              : "Бюджет взят из сети"
+            : r.error,
+        ),
+      )
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div role="alert" className="space-y-3 rounded-xl bg-secondary p-3">
+      <div className="space-y-1">
+        <p className="font-medium">Бюджеты на устройствах различаются</p>
+        <p className="text-sm text-muted-foreground">
+          Изменения есть и здесь, и в копии с другого устройства. Ничего не заменено — выберите,
+          какой бюджет оставить.
+        </p>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Summary title="На этом устройстве" v={c.local} />
+        <Summary title="В копии из сети" v={c.remote} note={`Отправлена ${when(c.remoteAt)}`} />
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <Button disabled={busy} onClick={() => choose("local")}>
+          Оставить этот
         </Button>
-        <Button
-          variant={mode === "computer" ? "default" : "secondary"}
-          onClick={() => setMode("computer")}
-        >
-          <Laptop /> Это компьютер
+        <Button variant="outline" disabled={busy} onClick={() => choose("remote")}>
+          Взять из сети
         </Button>
       </div>
-      {mode === "computer" && <ShowCode />}
-      {mode === "phone" && <Scan />}
+      <p className="text-xs text-muted-foreground">
+        Заменённый бюджет не пропадёт: он сохранится на своём устройстве как «Копия до последней
+        сверки», и его можно вернуть.
+      </p>
     </div>
   );
 }
@@ -77,26 +162,39 @@ function Devices() {
 function Linked() {
   const l = useLink()!;
   const [busy, setBusy] = useState(false);
-  const fmt = (d: string) =>
-    new Date(d).toLocaleString("ru-RU", {
-      day: "numeric",
-      month: "long",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
   return (
     <section className="space-y-2 rounded-2xl bg-card p-4 shadow-soft">
       <h2 className="text-base font-medium">Синхронизация включена</h2>
       <p className="text-xs text-muted-foreground">
-        {l.dirty
-          ? "Есть изменения, отправятся при связи."
-          : l.lastSync
-            ? `Сверено: ${new Date(l.lastSync).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}`
-            : "Ещё не сверялось."}
+        {l.conflict
+          ? "Сверка остановлена, пока вы не выберете бюджет."
+          : l.dirty
+            ? "Есть изменения, отправятся при связи."
+            : l.lastSync
+              ? `Сверено с копией в сети: ${when(l.lastSync)}`
+              : "Ещё не сверялось."}
       </p>
+      {!!l.remoteAt && l.remoteAt > 1e12 && (
+        <p className="text-xs text-muted-foreground">
+          Копия в сети отправлена {when(l.remoteAt)}{" "}
+          {l.pushedRev === l.remoteAt ? "с этого устройства" : "с другого устройства"}.
+        </p>
+      )}
+      <p className="text-xs text-muted-foreground">
+        Номер связки: <span className="font-mono">{l.id.slice(0, 4).toUpperCase()}</span>. На всех
+        ваших устройствах он одинаковый. Если отличается, устройства связаны не друг с другом —
+        подключите заново.
+      </p>
+      <Conflict />
       {l.lastError && (
         <p role="alert" className="rounded-xl bg-destructive/10 p-3 text-sm text-foreground">
-          Последняя ошибка{l.lastErrorAt ? ` (${fmt(l.lastErrorAt)})` : ""}: {l.lastError}
+          Последняя ошибка{l.lastErrorAt ? ` (${when(l.lastErrorAt)})` : ""}: {l.lastError}
+          {l.lastError.includes("Нет связи") && (
+            <span className="mt-1 block text-xs text-muted-foreground">
+              Если остальной интернет работает, запрос к серверу синхронизации обычно не пропускает
+              VPN или блокировщик. Выключите или перезапустите его и нажмите «Сверить сейчас».
+            </span>
+          )}
         </p>
       )}
       {l.noAccess && (
@@ -134,7 +232,7 @@ function Linked() {
           <Unlink /> Отключить
         </Button>
       </div>
-      <SnapshotRestore />
+      <SnapshotRestore key={l.lastSync ?? ""} />
     </section>
   );
 }
@@ -162,7 +260,11 @@ function ShowCode() {
       }
       try {
         if (await pollPairing(code, setStage)) {
-          toast("Готово! Устройства связаны — бюджет здесь");
+          toast(
+            getLink()?.conflict
+              ? "Устройства связаны. Бюджеты различаются — выберите, какой оставить"
+              : "Готово! Устройства связаны — бюджет здесь",
+          );
           setPairing(false);
           setCode(null);
           return;
@@ -186,14 +288,15 @@ function ShowCode() {
   if (!code)
     return (
       <section className="space-y-3 rounded-2xl bg-card p-4 shadow-soft">
-        <h2 className="font-display text-lg">Подключить телефон</h2>
+        <h2 className="font-display text-lg">Получить бюджет сюда</h2>
         <p className="text-sm text-muted-foreground">
-          Покажем QR-код. Откройте приложение на телефоне: Настройки → «Мои устройства» → «Это
-          телефон» и наведите камеру.
+          Покажем код. На устройстве с нужным бюджетом откройте Настройки → «Мои устройства» →
+          «Отдать бюджет отсюда» и отсканируйте код или введите его.
         </p>
         {hasData && (
           <p className="rounded-xl bg-secondary p-3 text-xs text-secondary-foreground">
-            На этом устройстве уже есть записи. После подключения их заменит бюджет с телефона.
+            На этом устройстве уже есть записи. Если бюджеты различаются, приложение покажет оба и
+            спросит, какой оставить.
           </p>
         )}
         <Button className="w-full" onClick={() => setCode(newPairCode())}>
@@ -203,17 +306,18 @@ function ShowCode() {
     );
   return (
     <section className="space-y-3 rounded-2xl bg-card p-4 text-center shadow-soft">
-      <div className="mx-auto w-fit rounded-2xl bg-background p-4">
-        <QRCodeSVG value={PREFIX + code} size={220} />
+      {/* the white margin is part of the code: without it scanners cannot find it on a dark screen */}
+      <div className="mx-auto w-fit overflow-hidden rounded-2xl">
+        <QRCodeSVG value={PREFIX + code} size={264} marginSize={4} level="M" />
       </div>
-      <p className="text-sm text-muted-foreground">Или введите на телефоне код:</p>
+      <p className="text-sm text-muted-foreground">Или введите на другом устройстве код:</p>
       <p className="font-mono text-xl tracking-wider tabular-nums">{showCode(code)}</p>
       <p className="text-sm text-foreground" aria-live="polite">
         {stage === "receiving"
-          ? "Телефон ответил, получаем бюджет…"
+          ? "Другое устройство ответило, получаем бюджет…"
           : stage === "done"
             ? "Готово"
-            : "Ждём телефон…"}
+            : "Ждём другое устройство…"}
       </p>
       <p className="text-xs text-muted-foreground">Код действует ещё {Math.ceil(left / 60)} мин.</p>
       {err && (
@@ -242,10 +346,10 @@ function Scan() {
     setBusy(true);
     try {
       await answerPairing(c);
-      toast("Готово: компьютер получает бюджет");
+      toast("Готово: другое устройство получает бюджет");
       setCode("");
     } catch (e) {
-      toast(`Не получилось: ${syncErrorText(e)}. Компьютеру ничего не отправлено`);
+      toast(`Не получилось: ${syncErrorText(e)}. Другому устройству ничего не отправлено`);
     } finally {
       setBusy(false);
     }
@@ -253,54 +357,87 @@ function Scan() {
   useEffect(() => {
     if (!cam) return;
     let stream: MediaStream | null = null,
-      stop = false;
+      stop = false,
+      timer: ReturnType<typeof setTimeout> | undefined;
     (async () => {
       try {
         const jsQR = (await import("jsqr")).default;
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "environment" },
+          video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
         });
         const v = video.current!;
         v.srcObject = stream;
         await v.play();
         const cv = document.createElement("canvas"),
           ctx = cv.getContext("2d", { willReadFrequently: true })!;
-        const loop = () => {
+        // the built-in reader copes better with a code shown on a screen; not every browser has it
+        type Detector = { detect(src: HTMLVideoElement): Promise<{ rawValue: string }[]> };
+        const Native = (
+          window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => Detector }
+        ).BarcodeDetector;
+        let native: Detector | null = null;
+        try {
+          native = Native ? new Native({ formats: ["qr_code"] }) : null;
+        } catch {
+          native = null;
+        }
+        const scan = async () => {
           if (stop) return;
           if (v.videoWidth) {
-            cv.width = v.videoWidth;
-            cv.height = v.videoHeight;
-            ctx.drawImage(v, 0, 0);
-            const r = jsQR(ctx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height);
-            if (r?.data.startsWith(PREFIX)) {
+            let text: string | undefined;
+            if (native) {
+              try {
+                text = (await native.detect(v))[0]?.rawValue;
+              } catch {
+                native = null;
+              }
+            }
+            if (!text) {
+              // a full camera frame is slow to read and blocks the screen: shrink it first
+              const k = Math.min(1, 960 / Math.max(v.videoWidth, v.videoHeight));
+              cv.width = Math.round(v.videoWidth * k);
+              cv.height = Math.round(v.videoHeight * k);
+              ctx.drawImage(v, 0, 0, cv.width, cv.height);
+              text = jsQR(ctx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height)
+                ?.data;
+            }
+            if (stop) return;
+            if (text?.startsWith(PREFIX)) {
+              navigator.vibrate?.(40);
               setCam(false);
-              void send(r.data);
+              void send(text);
               return;
             }
           }
-          requestAnimationFrame(loop);
+          timer = setTimeout(() => void scan(), 120);
         };
-        loop();
+        void scan();
       } catch {
-        toast("Камера недоступна. Введите код с экрана компьютера");
+        toast("Камера недоступна. Введите код с экрана другого устройства");
         setCam(false);
       }
     })();
     return () => {
       stop = true;
+      clearTimeout(timer);
       stream?.getTracks().forEach((t) => t.stop());
     };
   }, [cam]);
   return (
     <section className="space-y-3 rounded-2xl bg-card p-4 shadow-soft">
-      <h2 className="font-display text-lg">Подключить компьютер</h2>
+      <h2 className="font-display text-lg">Отдать бюджет отсюда</h2>
       <p className="text-sm text-muted-foreground">
-        На компьютере откройте «Мои устройства» → «Показать QR-код». Бюджет с этого телефона
-        появится там и дальше будет обновляться сам.
+        На другом устройстве откройте «Мои устройства» → «Получить бюджет сюда» → «Показать
+        QR-код». Отсканируйте код кнопкой ниже или введите его. Бюджет с этого устройства появится
+        там и дальше будет обновляться сам.
       </p>
       {cam ? (
         <div className="space-y-2">
           <video ref={video} playsInline muted className="w-full rounded-2xl bg-muted" />
+          <p className="text-xs text-muted-foreground">
+            Держите код целиком в кадре, в 20–30 см от экрана. Обычная камера телефона этот код не
+            откроет — он читается только здесь.
+          </p>
           <Button variant="ghost" className="w-full" onClick={() => setCam(false)}>
             Закрыть камеру
           </Button>
