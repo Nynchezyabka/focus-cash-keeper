@@ -32,7 +32,7 @@ export function schedulePayments(o: Obligation): Obligation[] {
     .sort((a, b) => (a.once ?? "").localeCompare(b.once ?? ""));
 }
 export function paymentObligations(s: State) {
-  return s.obligations.flatMap((o) => (o.schedule ? schedulePayments(o) : [o]));
+  return s.obligations.flatMap((o) => (o.schedule ? schedulePayments(o) : o.noDate ? [] : [o]));
 }
 export function scheduleTotals(s: State, o: Obligation) {
   const rows = schedulePayments(o).map((p) => {

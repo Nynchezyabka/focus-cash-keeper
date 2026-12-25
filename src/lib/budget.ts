@@ -49,6 +49,8 @@ export interface Obligation {
   debtFee?: DebtFee;
   schedule?: ScheduleRow[];
   once?: string;
+  /** One-off debt without an agreed repayment date; never reserve or forecast it. */
+  noDate?: boolean;
   nextOn?: string | undefined;
   method?: Method;
   from?: string;
@@ -547,8 +549,11 @@ export function pendingIncome(s: State, now = new Date()): { income: Income; dat
   }
   return null;
 }
+export const isSinglePayment = (o: Obligation) => !!(o.once || o.noDate);
+
 export function obligationDue(o: Obligation, now = new Date()) {
   const today = startOfDay(now);
+  if (o.noDate) return today; // Only a bookkeeping date for recording an actual repayment.
   const ok = (d: Date) => !Number.isNaN(+d);
   if (o.once && ok(parseKey(o.once))) return parseKey(o.once);
   if (o.nextOn && ok(parseKey(o.nextOn))) return parseKey(o.nextOn);
@@ -562,7 +567,7 @@ export function paidAmount(s: State, o: Obligation, due: Date) {
       (t) =>
         t.kind === "expense" &&
         t.obligationId === o.id &&
-        (o.once ? true : t.period === periodOf(due)),
+        (isSinglePayment(o) ? true : t.period === periodOf(due)),
     )
     .reduce((a, t) => a + t.amount, 0);
 }
@@ -574,7 +579,7 @@ export function isPaid(s: State, o: Obligation, due: Date) {
         t.kind === "expense" &&
         t.obligationId === o.id &&
         t.closesObligation &&
-        (o.once || t.period === periodOf(due)),
+        (isSinglePayment(o) || t.period === periodOf(due)),
     )
   );
 }
@@ -682,7 +687,10 @@ export function moveObligation(id: string, date: string) {
   setState((s) => ({
     ...s,
     obligations: s.obligations.map((y) =>
-      y.id === id ? (y.once ? { ...y, once: date } : { ...y, nextOn: date }) : y,
+      y.id === id ? (isSinglePayment(y) ? (() => {
+        const { noDate, nextOn, ...rest } = y;
+        return { ...rest, once: date, day: Number(date.slice(8, 10)) };
+      })() : { ...y, nextOn: date }) : y,
     ),
   }));
 }
@@ -941,10 +949,11 @@ export function reconcile(actual: number, method: Method = "card") {
 export function borrow(
   amount: number,
   from: string,
-  returnOn: string,
+  returnOn: string = "",
   method: Method = "card",
   monthly?: number,
 ) {
+  if (monthly && !returnOn) throw new Error("Укажите дату первого платежа");
   const ob: Obligation = monthly
     ? {
         id: uid(),
@@ -959,9 +968,9 @@ export function borrow(
         id: uid(),
         name: `Вернуть: ${from}`,
         amount,
-        day: parseKey(returnOn).getDate(),
+        day: returnOn ? parseKey(returnOn).getDate() : 0,
         category: "loan",
-        once: returnOn,
+        ...(returnOn ? { once: returnOn } : { noDate: true }),
         method,
         from: dayKey(new Date()),
       };
@@ -985,7 +994,7 @@ export function syncLoanMoney(old: Obligation, next: Obligation) {
   if (!t) return null;
   const patch: Partial<Tx> = {};
   if ((next.method ?? "card") !== (t.method ?? "card")) patch.method = next.method ?? "card";
-  if (next.once && old.once && next.amount !== old.amount)
+  if (isSinglePayment(next) && isSinglePayment(old) && next.amount !== old.amount)
     patch.amount = t.amount + (next.amount - old.amount);
   const who = next.name.replace(/^Вернуть:\s*/, "");
   if (next.name !== old.name && next.name.startsWith("Вернуть:")) patch.note = `В долг: ${who}`;
@@ -1085,7 +1094,7 @@ export function takeFromCushion(
 /** a paid payment becomes active again */
 export function unpay(o: Obligation, due = obligationDue(o)) {
   const list = getState().txs.filter(
-    (t) => t.obligationId === o.id && (o.once ? true : t.period === periodOf(due)),
+    (t) => t.obligationId === o.id && (isSinglePayment(o) ? true : t.period === periodOf(due)),
   );
   list.forEach((t) => removeTx(t.id));
   return list;

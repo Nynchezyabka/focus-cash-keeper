@@ -328,7 +328,7 @@ export function describeAction(
     return {
       title: a.type === "moveIncome" ? "Перенести ближайший доход" : "Перенести платёж",
       before: item
-        ? `«${item.name}»: ${item.nextOn ?? ("once" in item ? item.once : undefined) ?? `${item.day}-го`}`
+        ? `«${item.name}»: ${"noDate" in item && item.noDate ? "без срока" : item.nextOn ?? ("once" in item ? item.once : undefined) ?? `${item.day}-го`}`
         : "Запись больше не найдена",
       after: a.date,
     };

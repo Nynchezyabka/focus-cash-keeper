@@ -162,7 +162,7 @@ function context(s: State, readable = false, need: FactNeeds = ALL_FACTS) {
       .map(([id, v]) => `${cat(id).name} (${GROUPS[cat(id).group]}): ${rub(v)}`)
       .join("; ") || "нет записей";
   const obl =
-    paymentObligations(s)
+    [...paymentObligations(s), ...s.obligations.filter((o) => o.noDate)]
       .map((o) => {
         const due = obligationDue(o),
           paid = paidAmount(s, o, due);
@@ -171,7 +171,7 @@ function context(s: State, readable = false, need: FactNeeds = ALL_FACTS) {
           : paid > 0
             ? `внесено ${rub(paid)} из ${rub(o.amount)}, осталось ${rub(o.amount - paid)}`
             : "ещё не оплачено";
-        return `${o.name}${readable ? "" : ` [id=${o.id}]`} ${rub(o.amount)} — ${d(due)}${o.once ? " (разово)" : " (ежемесячно)"} — ${st}`;
+        return `${o.name}${readable ? "" : ` [id=${o.id}]`} ${rub(o.amount)} — ${o.noDate ? "без срока возврата, в резерв и прогноз не включён" : `${d(due)}${o.once ? " (разово)" : " (ежемесячно)"}`} — ${st}`;
       })
       .join(readable ? "\n" : "; ") || "нет";
   const resv =

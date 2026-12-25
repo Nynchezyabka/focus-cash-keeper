@@ -192,12 +192,16 @@ export function DateDialog({
   initial,
   onClose,
   onSave,
+  single = false,
+  actionLabel = "Перенести",
 }: {
   open: boolean;
   title: string;
   initial: string;
   onClose: () => void;
   onSave: (d: string) => void;
+  single?: boolean;
+  actionLabel?: string;
 }) {
   const [v, setV] = useState(initial);
   const [seen, setSeen] = useState(initial);
@@ -211,9 +215,9 @@ export function DateDialog({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        <Input type="date" value={v} onChange={(e) => setV(e.target.value)} className="h-12" />
+        <Input aria-label="Новая дата" type="date" value={v} onChange={(e) => setV(e.target.value)} className="h-12" />
         <p className="text-xs text-muted-foreground">
-          Сдвигается только ближайшая выплата. В следующем месяце всё вернётся к обычному числу. Если число поменялось насовсем — измените его в самой выплате.
+          {single ? "Дата разового возврата. Уже внесённые суммы сохранятся." : "Сдвигается только ближайшая выплата. В следующем месяце всё вернётся к обычному числу. Если число поменялось насовсем — измените его в самой выплате."}
         </p>
         <Button
           disabled={!v}
@@ -222,7 +226,7 @@ export function DateDialog({
             onClose();
           }}
         >
-          Перенести
+          {actionLabel}
         </Button>
       </DialogContent>
     </Dialog>

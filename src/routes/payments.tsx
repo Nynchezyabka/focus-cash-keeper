@@ -21,6 +21,7 @@ import {
   catColor,
   dayKey,
   isPaid,
+  isSinglePayment,
   paidAmount,
   remainingPayment,
   payPart,
@@ -45,7 +46,7 @@ export const Route = createFileRoute("/payments")({
   head: () =>
     meta(
       "План платежей — Бережный бюджет",
-      "Регулярные и разовые платежи, долги к возврату. Эти деньги откладываются заранее.",
+      "Регулярные и разовые платежи, долги с датой возврата и без срока.",
     ),
   component: () => (
     <Shell title="План" wide>
@@ -96,8 +97,8 @@ function Payments({ s }: { s: State }) {
         <CalendarClock /> График кредита
       </Button>
       <p className="text-sm text-muted-foreground">
-        Что и когда нужно оплатить: каждый месяц или один раз. Эти деньги заранее откладываются и не
-        входят в «Сегодня свободно».
+        Платежи с датой заранее откладываются и не входят в «Сегодня свободно».
+        Долги без срока видны отдельно — резерв для них не рассчитывается.
       </p>
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
         <Lock className="h-4 w-4" /> До дохода отложено {rub(Math.min(c.reserve, c.setAside))}
@@ -109,8 +110,14 @@ function Payments({ s }: { s: State }) {
           onClose={() => setSchedule(null)}
         />
       )}
+      {[false, true].map((undated) => {
+        const group = list.filter(({ o }) => !!o.noDate === undated);
+        if (!group.length) return null;
+        return <section key={String(undated)} className="space-y-2" aria-label={undated ? "Долги без срока" : "Платежи с датой"}>
+        <h2 className="text-base font-medium">{undated ? "Долги без срока" : "Платежи с датой"}</h2>
+        {undated && <p className="text-xs text-muted-foreground">Можно вернуть часть или всю сумму, а дату назначить позже.</p>}
       <ul className="space-y-2 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 lg:space-y-0">
-        {list.map(({ o, due }) => {
+        {group.map(({ o, due }) => {
           if (o.schedule)
             return <LoanScheduleCard key={o.id} s={s} o={o} onEdit={() => setSchedule(o)} />;
           const paid = isPaid(s, o, due);
@@ -139,7 +146,7 @@ function Payments({ s }: { s: State }) {
                       <MethodBadge m={o.method} />
                     </span>
                     <span className="mt-0.5 block text-xs text-muted-foreground">
-                      {o.once
+                      {o.noDate ? "Без срока возврата" : o.once
                         ? `Один раз, ${fmt(due)}`
                         : `Каждый месяц, ${o.day}-го · ближайший ${fmt(due)}`}
                       {o.nextOn ? " (перенесён)" : ""}
@@ -180,11 +187,17 @@ function Payments({ s }: { s: State }) {
                   </div>
                 </div>
               )}
+              {o.noDate && !paid && <div className="mt-3 grid grid-cols-2 gap-2">
+                <Button variant="outline" onClick={() => setPaying(o)}>Вернуть</Button>
+                <Button variant="outline" onClick={() => setMoving(o)}>Назначить дату</Button>
+              </div>}
               {o.debtFee && <DebtFeeSummary s={s} o={o} />}
             </li>
           );
         })}
       </ul>
+      </section>;
+      })}
       {list.length === 0 && (
         <p className="rounded-2xl bg-secondary p-4 text-sm text-secondary-foreground">
           Например: аренда 5-го, интернет 12-го, рассрочка 20-го. И разовые: подарок к празднику,
@@ -195,7 +208,9 @@ function Payments({ s }: { s: State }) {
       <DateDialog
         open={!!moving}
         title={`Новая дата: «${moving?.name ?? ""}»`}
-        initial={moving ? dayKey(obligationDue(moving)) : ""}
+        single={!!moving && isSinglePayment(moving)}
+        actionLabel={moving?.noDate ? "Назначить" : "Перенести"}
+        initial={moving && !moving.noDate ? dayKey(obligationDue(moving)) : ""}
         onClose={() => setMoving(null)}
         onSave={(d) => {
           if (!moving) return;
@@ -259,7 +274,7 @@ export function Editor({
   const isNew = !o.id;
   const [name, setName] = useState(o.name);
   const [amount, setAmount] = useState(o.amount ? String(o.amount) : "");
-  const [once, setOnce] = useState(!!o.once);
+  const [once, setOnce] = useState(isSinglePayment(o));
   const [day, setDay] = useState(o.day ? String(o.day) : "");
   const [date, setDate] = useState(o.once ?? "");
   const [category, setCategory] = useState(o.category);
@@ -272,7 +287,7 @@ export function Editor({
   const valid =
     name.trim() &&
     a > 0 &&
-    (once ? !!date : d >= 1 && d <= 31) &&
+    (once ? (!!date || category === "loan") : d >= 1 && d <= 31) &&
     (!debtFee || (once && validDebtFee(debtFee)));
   return (
     <Dialog open onOpenChange={(x) => !x && onClose()}>
@@ -323,7 +338,10 @@ export function Editor({
           ))}
         </div>
         {once ? (
-          <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <div className="space-y-1">
+            <label className="text-xs text-muted-foreground" htmlFor="debt-return-date">{category === "loan" ? "Когда вернуть (необязательно)" : "Дата платежа"}</label>
+            <Input id="debt-return-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          </div>
         ) : (
           <Input
             inputMode="numeric"
@@ -353,7 +371,7 @@ export function Editor({
           <div className="grid grid-cols-2 gap-2">
             {onMove && (
               <Button variant="outline" onClick={onMove}>
-                <CalendarClock /> Перенести
+                <CalendarClock /> {o.noDate ? "Назначить дату" : "Перенести"}
               </Button>
             )}
             {onPart && (
@@ -395,7 +413,7 @@ export function Editor({
                 method,
                 from: o.from ?? dayKey(new Date()),
                 day: once ? Number(date.slice(8, 10)) : d,
-                ...(once ? { once: date } : {}),
+                ...(once ? (date ? { once: date } : { noDate: true }) : {}),
                 ...(!once && o.nextOn ? { nextOn: o.nextOn } : {}),
                 ...(o.loanTx ? { loanTx: o.loanTx } : {}),
                 ...(category === "savings" && goal ? { goal } : {}),
@@ -448,7 +466,7 @@ export function PartDialog({
           <DialogTitle>Внести часть: «{o.name}»</DialogTitle>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">
-          Осталось {rub(left)}. Он остаётся отложенным до дня оплаты.
+          Осталось {rub(left)}. {o.noDate ? "Дата возврата не задана; резерв не рассчитан." : "Он остаётся отложенным до дня оплаты."}
         </p>
         <Input
           autoFocus
@@ -484,7 +502,7 @@ function LoanDialog({ onClose }: { onClose: () => void }) {
   const [date, setDate] = useState("");
   const [method, setMethod] = useState<Method>("card");
   const n = (v: string) => Number(v.replace(/\s/g, "").replace(",", "."));
-  const ok = n(amount) > 0 && from.trim() && date && (!monthly || n(per) > 0);
+  const ok = n(amount) > 0 && from.trim() && (!monthly || (!!date && n(per) > 0));
   return (
     <Dialog open onOpenChange={(x) => !x && onClose()}>
       <DialogContent className="max-h-[90vh] max-w-sm overflow-y-auto">
@@ -528,7 +546,7 @@ function LoanDialog({ onClose }: { onClose: () => void }) {
           />
         )}
         <label className="text-xs text-muted-foreground">
-          {monthly ? "Дата первого платежа" : "Когда вернуть"}
+          {monthly ? "Дата первого платежа" : "Когда вернуть (необязательно)"}
         </label>
         <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         <Button
@@ -541,7 +559,7 @@ function LoanDialog({ onClose }: { onClose: () => void }) {
               method,
               monthly ? n(per) : undefined,
             );
-            undoable(`+${rub(n(amount))}, возврат в плане`, () => {
+            undoable(`+${rub(n(amount))}, ${!monthly && !date ? "долг без срока" : "возврат в плане"}`, () => {
               removeTx(t.id);
               setState((x) => ({ ...x, obligations: x.obligations.filter((o) => o.id !== ob.id) }));
             });
@@ -704,7 +722,9 @@ export function PaymentEditFlow({
       <DateDialog
         open
         title={`Новая дата: «${o.name}»`}
-        initial={dayKey(obligationDue(o))}
+        single={isSinglePayment(o)}
+        actionLabel={o.noDate ? "Назначить" : "Перенести"}
+        initial={o.noDate ? "" : dayKey(obligationDue(o))}
         onClose={onClose}
         onSave={(d) => {
           const wasPaid = isPaid(s, o, obligationDue(o));

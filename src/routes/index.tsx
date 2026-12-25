@@ -1150,8 +1150,8 @@ function BorrowCard({ gap }: { gap: number }) {
   return (
     <div className="space-y-2 rounded-2xl bg-accent p-4 text-accent-foreground">
       <p className="text-sm">
-        Потрачено на {rub(gap)} больше, чем было. Если это кредитка или заём — запишите, когда
-        вернуть, и я добавлю это в платежи.
+        Потрачено на {rub(gap)} больше, чем было. Если это кредитка или заём — запишите долг.
+        Дату возврата можно указать позже.
       </p>
       <Input
         placeholder="Откуда: кредитка, долг у близких"
@@ -1159,7 +1159,9 @@ function BorrowCard({ gap }: { gap: number }) {
         onChange={(e) => setFrom(e.target.value)}
         className="bg-card"
       />
+      <label className="block text-xs" htmlFor="gap-return-date">Когда вернуть (необязательно)</label>
       <Input
+        id="gap-return-date"
         type="date"
         value={date}
         onChange={(e) => setDate(e.target.value)}
@@ -1167,7 +1169,7 @@ function BorrowCard({ gap }: { gap: number }) {
       />
       <Button
         className="w-full"
-        disabled={!from.trim() || !date}
+        disabled={!from.trim()}
         onClick={() => {
           const { t, ob } = borrow(gap, from.trim(), date);
           undoable("Возврат добавлен в план платежей", () => {

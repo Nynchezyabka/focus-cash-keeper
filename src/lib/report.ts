@@ -1,4 +1,4 @@
-import { calc, dayKey, forecast, rub, type State, type Tx } from "@/lib/budget";
+import { calc, dayKey, forecast, obligationDue, remainingPayment, rub, type State, type Tx } from "@/lib/budget";
 import { scheduleTotals } from "@/lib/loan-schedule";
 import { freeUntilIncome } from "@/lib/advisor-calc";
 
@@ -14,6 +14,7 @@ export interface BalanceReport {
   paymentReserve: number;
   laterReserve: number;
   paymentShortfall: number;
+  undatedDebts: { name: string; left: number }[];
   credits: {
     name: string;
     left: number;
@@ -114,6 +115,9 @@ export function makeBalanceReport(
     paymentReserve: Math.min(c.setAside, c.held + c.saving.reduce((sum, x) => sum + x.part, 0)),
     laterReserve: c.aheadEven,
     paymentShortfall: c.shortfall,
+    undatedDebts: s.obligations.filter((o) => o.noDate).map((o) => ({
+      name: o.name, left: remainingPayment(s, o, obligationDue(o, now)),
+    })).filter((o) => o.left > 0),
     credits: s.obligations
       .filter((o) => o.schedule?.length)
       .map((o) => {
@@ -239,6 +243,12 @@ export function reportHtml(r: BalanceReport, chosen?: Partial<Sections>) {
         ),
       ]),
       "Остаток по сохранённому графику, не справка банка; показаны ближайшие неоплаченные строки.",
+    ]);
+  if (on.payments && r.undatedDebts.length)
+    blocks.push([
+      "🧾 <b>Долги без срока</b>",
+      ...r.undatedDebts.map((o) => `• ${esc(o.name)} · осталось ${rub(o.left)}`),
+      "Дата возврата не задана; в резерв и прогноз не включены.",
     ]);
   if (on.rate) {
     const lines = ["📊 <b>Поступления и расходы</b>"];
