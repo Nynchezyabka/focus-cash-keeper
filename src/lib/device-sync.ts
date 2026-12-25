@@ -50,6 +50,7 @@ export function syncErrorText(e: unknown): string {
   if (m.includes("future-schema"))
     return "Эта копия сделана более новой версией приложения. Обновите приложение";
   if (m.includes("not-configured")) return "Сервер не подключён";
+  if (m.includes("snapshot-failed")) return "Не удалось сохранить копию перед заменой. Освободите место на устройстве — бюджет не заменён";
   if (m.includes("vaults-full") || m.includes("pairings-full"))
     return "Сервер синхронизации переполнен — попробуйте позже или подключите свой сервер";
   if (m.includes("too-big"))
@@ -209,7 +210,7 @@ function applyRemote(remote: State) {
         JSON.stringify({ at: new Date().toISOString(), state: s }),
       );
     } catch {
-      /* no space: sync still proceeds */
+      throw new Error("snapshot-failed");
     }
   }
   applying = true;
@@ -233,7 +234,8 @@ function applyRemote(remote: State) {
 // ---------- pairing ----------
 /** phone: answers the code shown on the other device and starts syncing */
 export async function answerPairing(code: string) {
-  const link: Link = getLink() ?? {
+  // Pairing gets its own vault: never overwrite the old shared copy before the receiver chooses.
+  const link: Link = {
     id: crypto.randomUUID(),
     token: newToken(),
     key: newVaultKey(),
@@ -315,13 +317,15 @@ async function waitIdle() {
 export type SyncResult = { ok: true } | { ok: false; error: string; conflict?: true };
 /** force: true or "push" keeps this device's budget, "pull" takes the copy from the vault */
 export async function syncDevices(force: boolean | "push" | "pull" = false): Promise<SyncResult> {
-  const l = getLink();
+  let l = getLink();
   if (!l) return { ok: false, error: "Устройство не подключено" };
   // navigator.onLine is not trusted: it sticks to "offline" in installed apps, so always try
   if (busy) {
     await waitIdle();
     if (busy) return { ok: false, error: "Сверка уже идёт" };
   }
+  l = getLink();
+  if (!l) return { ok: false, error: "Устройство не подключено" };
   busy = true;
   try {
     const key = await importKey(l.key);
@@ -359,6 +363,7 @@ export async function syncDevices(force: boolean | "push" | "pull" = false): Pro
       return { ok: false, error: CONFLICT_TEXT, conflict: true };
     }
     if (action === "pull") {
+      if (getState() !== local) return { ok: false, error: "Бюджет изменился во время сверки — нажмите ещё раз" };
       applyRemote(remoteState!);
       patch({
         ...done,

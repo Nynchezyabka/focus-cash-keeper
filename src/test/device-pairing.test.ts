@@ -3,6 +3,8 @@ vi.mock("@/lib/server", () => ({ activeServer: () => ({ url: "http://x", key: "k
 import { getState, replaceState, type State } from "@/lib/budget";
 import {
   answerPairing,
+  budgetFingerprint,
+  resolveConflict,
   getLink,
   pollPairing,
   syncDevices,
@@ -80,7 +82,7 @@ describe("device pairing", () => {
   it("no connection: phone shows the reason and gives the computer nothing", async () => {
     mode = "offline";
     replaceState(st(5));
-    await expect(answerPairing(CODE)).rejects.toThrow("Нет связи с сервером");
+    await expect(answerPairing(CODE)).rejects.toThrow("Нет связи с сервером синхронизации");
     expect(Object.keys(pair)).toHaveLength(0);
   });
 
@@ -103,8 +105,11 @@ describe("device pairing", () => {
       vault[id] = saved!;
     }, 30);
     expect(await pollPairing(CODE, undefined, 10, 20)).toBe(true);
-    expect(getState().balance).toBe(7000);
+    expect(getState().balance).toBe(1);
+    expect(getLink()?.conflict).toBeDefined();
     expect(pushes).toBe(0);
+    await resolveConflict("remote");
+    expect(getState().balance).toBe(7000);
   });
 
   it("no access keeps the link and shows a message", async () => {
@@ -116,4 +121,56 @@ describe("device pairing", () => {
     expect(getLink()?.noAccess).toBe(true);
     expect(getLink()?.lastError).toContain("подключите");
   });
+  it("fingerprints ignore automatic carry and device AI keys", async () => {
+    const a = st(100);
+    expect(await budgetFingerprint(a)).toBe(await budgetFingerprint({ ...a,
+      carryLog: { day: "2026-12-23", norm: 10, carry: 20 }, lastBackup: "today",
+      ai: { ...a.ai, apiKey: "device-secret" },
+    }));
+    expect(await budgetFingerprint(a)).not.toBe(await budgetFingerprint(st(101)));
+  });
+  it("an edit during push stays pending and goes on next sync", async () => {
+    replaceState(st(100));
+    await answerPairing(CODE);
+    replaceState(st(200));
+    const original = globalThis.fetch;
+    let changed = false;
+    vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) => {
+      if (String(args[0]).endsWith("device_vault_push") && !changed) {
+        changed = true;
+        replaceState(st(300));
+      }
+      return original(...args);
+    });
+    await syncDevices(true);
+    expect(getLink()?.dirty).toBe(true);
+    await syncDevices();
+    expect(getLink()?.dirty).toBe(false);
+    await unlink(false);
+    replaceState(st(0));
+    await pollPairing(CODE);
+    expect(getState().balance).toBe(300);
+  });
+  it("body interrupted by network leaves local budget intact", async () => {
+    replaceState(st(100));
+    await answerPairing(CODE);
+    vi.stubGlobal("fetch", async () => ({ ok: true,
+      text: async () => { throw new Error("Content-Length header of network response exceeds response Body"); },
+    }));
+    const r = await syncDevices();
+    expect(r).toEqual({ ok: false, error: "Нет связи с сервером синхронизации" });
+    expect(getState().balance).toBe(100);
+  });
+  it("lost dirty flag is recovered from budget fingerprint", async () => {
+    replaceState(st(100));
+    await answerPairing(CODE);
+    replaceState(st(200));
+    expect(getLink()?.dirty).toBe(false);
+    await syncDevices();
+    await unlink(false);
+    replaceState(st(0));
+    await pollPairing(CODE);
+    expect(getState().balance).toBe(200);
+  });
+
 });
