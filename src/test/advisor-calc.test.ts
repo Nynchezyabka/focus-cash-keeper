@@ -120,3 +120,66 @@ describe("advisor schedule action", () => {
     if (a?.type === "schedule") expect(a.rows.map((r) => [r.date, r.amount])).toEqual([["2026-11-22", 314], ["2026-12-27", 319]]);
   });
 });
+
+describe("one-off marks from the advisor", () => {
+  const now = new Date(2026, 11, 25, 12);
+  const buy = (id: string, amount: number, extra = {}) => ({
+    id,
+    kind: "expense" as const,
+    amount,
+    category: "food",
+    date: new Date(2026, 11, 20, 12).toISOString(),
+    ...extra,
+  });
+  beforeEach(() =>
+    replaceState({
+      ...base(),
+      balance: 5000,
+      createdAt: new Date(2026, 10, 1).toISOString(),
+      txs: [
+        buy("coat", 12600),
+        buy("milk", 1400),
+        buy("rent", 7000, { obligationId: "r" }),
+        buy("old", 2800, { excludeFromRate: true }),
+      ],
+    }),
+  );
+  it("reads both tags with IDs copied from the facts", () => {
+    expect(parseActions("Вот. [[oneOff:id=coat, milk]] [[usualRate:old]]").actions).toEqual([
+      { type: "oneOff", ids: ["coat", "milk"], on: true },
+      { type: "oneOff", ids: ["old"], on: false },
+    ]);
+    expect(parseActions("[[oneOff: ]]").actions).toEqual([]);
+  });
+  it("marks only ordinary purchases and leaves money and expenses unchanged", async () => {
+    const { spendingRate } = await import("@/lib/report");
+    const before = getState();
+    expect(spendingRate(before, 14, now).expense).toBe(1000);
+    expect(applyAction({ type: "oneOff", ids: ["coat", "rent", "missing"], on: true })).toBe(true);
+    const after = getState();
+    expect(after.txs.find((t) => t.id === "coat")?.excludeFromRate).toBe(true);
+    expect(after.txs.find((t) => t.id === "rent")?.excludeFromRate).toBeUndefined();
+    expect(spendingRate(after, 14, now).expense).toBe(100);
+    expect(spendingRate(after, 14, now).oneOff).toEqual({ count: 2, sum: 15400 });
+    expect(spendingRate(after, 14, now).outflow).toBe(spendingRate(before, 14, now).outflow);
+    expect(after.balance).toBe(before.balance);
+    expect(applyAction({ type: "oneOff", ids: ["coat"], on: true })).toBe(false);
+  });
+  it("returns a purchase to the usual rate", async () => {
+    const { spendingRate } = await import("@/lib/report");
+    expect(applyAction({ type: "oneOff", ids: ["old"], on: false })).toBe(true);
+    expect("excludeFromRate" in (getState().txs.find((t) => t.id === "old") ?? {})).toBe(false);
+    expect(spendingRate(getState(), 14, now).expense).toBe(1200);
+  });
+  it("previews the rate before anything is applied and lists the purchases behind it", async () => {
+    const { ratePreview, rateFacts } = await import("@/lib/rate-marks");
+    const v = ratePreview(getState(), ["coat"], true, now);
+    expect([v.before, v.after, v.sum]).toEqual([1000, 100, 12600]);
+    expect(getState().txs.find((t) => t.id === "coat")?.excludeFromRate).toBeUndefined();
+    const facts = rateFacts(getState(), false, now);
+    expect(facts).toContain("[id=coat]");
+    expect(facts).not.toContain("[id=rent]");
+    expect(facts).toContain("Отмечены разовыми и в темп не входят: 1 на 2 800 ₽");
+    expect(rateFacts(getState(), true, now)).not.toContain("id=");
+  });
+});

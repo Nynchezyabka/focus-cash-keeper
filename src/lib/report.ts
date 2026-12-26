@@ -31,6 +31,8 @@ export interface BalanceReport {
     net: number | null;
     income: number | null;
     outflow: number | null;
+    /** purchases the person marked as one-off: real expenses, left out of the usual rate */
+    oneOff: { count: number; sum: number };
   }[];
   nextDate: string | null;
   nextAmount: number | null;
@@ -43,8 +45,11 @@ function walletDelta(t: Tx) {
   if (["transfer", "goal", "savings"].includes(t.kind)) return 0;
   return t.kind === "expense" ? -t.amount : t.amount;
 }
-/** Full calendar days only; zero-spending days count. Partial today never inflates the rate. */
-export function spendingRate(s: State, window: number, now = new Date()) {
+/** An ordinary purchase: the only kind that can count in the usual rate or be marked one-off. */
+export const isRatePurchase = (t: Tx) =>
+  t.kind === "expense" && !t.obligationId && !t.goal && !t.family;
+/** Operations of the last `window` full calendar days — the same period the usual rate uses. */
+export function rateWindow(s: State, window: number, now = new Date()) {
   const end = midnight(now);
   const created = midnight(new Date(s.createdAt));
   const start = new Date(
@@ -52,12 +57,18 @@ export function spendingRate(s: State, window: number, now = new Date()) {
   );
   const days = Math.max(0, Math.round((+end - +start) / DAY));
   const txs = s.txs.filter((t) => +new Date(t.date) >= +start && +new Date(t.date) < +end);
+  return { days, txs };
+}
+/** Full calendar days only; zero-spending days count. Partial today never inflates the rate. */
+export function spendingRate(s: State, window: number, now = new Date()) {
+  const { days, txs } = rateWindow(s, window, now);
+  const marked = txs.filter((t) => isRatePurchase(t) && t.excludeFromRate);
+  const oneOff = { count: marked.length, sum: marked.reduce((a, t) => a + t.amount, 0) };
   if (!days || !txs.length)
-    return { window, days, expense: null, net: null, income: null, outflow: null };
-  const life = txs.filter(
-    (t) => t.kind === "expense" && !t.obligationId && !t.goal && !t.family && !t.excludeFromRate,
-  );
+    return { window, days, expense: null, net: null, income: null, outflow: null, oneOff };
+  const life = txs.filter((t) => isRatePurchase(t) && !t.excludeFromRate);
   return {
+    oneOff,
     window,
     days,
     expense: life.reduce((a, t) => a + t.amount, 0) / days,
@@ -176,6 +187,13 @@ export const resolveSections = (chosen?: Partial<Sections>): Sections => ({
   ...DEFAULT_SECTIONS,
   ...chosen,
 });
+/** «1 покупка, 2 покупки, 5 покупок» */
+export const purchases = (n: number) =>
+  n % 10 === 1 && n % 100 !== 11
+    ? "покупка"
+    : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)
+      ? "покупки"
+      : "покупок";
 const esc = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 /** One Telegram message: only <b>/<i> tags, so the same text stays readable with the tags removed. */
@@ -279,8 +297,11 @@ export function reportHtml(r: BalanceReport, chosen?: Partial<Sections>) {
             ? "В этом сценарии текущего остатка достаточно до ожидаемого дохода."
             : "В этом сценарии текущего остатка может не хватить до ожидаемого дохода.",
       );
+      const marked = r.rates[1].oneOff;
       lines.push(
-        "Разовые покупки учитываются в темпе, если вы не пометили их отдельно. Запасы дома сценарий не оценивает.",
+        marked.count
+          ? `Отмечено разовыми и в темп не входит: ${marked.count} ${purchases(marked.count)} на ${rub(marked.sum)}. Остальные покупки учитываются. Запасы дома сценарий не оценивает.`
+          : "Разовые покупки учитываются в темпе, если вы не пометили их отдельно. Запасы дома сценарий не оценивает.",
       );
     }
     lines.push("Это условный сценарий, не прогноз повторения покупок; накопления не используются.");

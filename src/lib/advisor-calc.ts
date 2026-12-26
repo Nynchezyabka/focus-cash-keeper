@@ -276,8 +276,38 @@ export type Action =
 export type MoveAction =
   | { type: "movePayment"; id: string; date: string }
   | { type: "moveIncome"; id: string; date: string };
-export type AdvisorAction = Action | MoveAction;
-const TAG = /\[\[(transfer|payment|goal|schedule|movePayment|moveIncome):([^\]]{1,3000})\]\]/g;
+/** Mark recorded purchases as one-off (`on`) or return them to the usual rate. Money never changes. */
+export type RateAction = { type: "oneOff"; ids: string[]; on: boolean };
+export type AdvisorAction = Action | MoveAction | RateAction;
+const TAG =
+  /\[\[(transfer|payment|goal|schedule|movePayment|moveIncome|oneOff|usualRate):([^\]]{1,3000})\]\]/g;
+/** Purchases a rate card may still change: ordinary expenses whose mark differs from the wanted one. */
+export function rateTargets(s: State, ids: string[], on: boolean) {
+  const wanted = new Set(ids);
+  return s.txs.filter(
+    (t) =>
+      wanted.has(t.id) &&
+      t.kind === "expense" &&
+      !t.obligationId &&
+      !t.goal &&
+      !t.family &&
+      !!t.excludeFromRate !== on,
+  );
+}
+/** Only the mark changes: amounts, wallet and recorded expenses stay as they are. */
+export function markOneOff(ids: string[], on: boolean) {
+  const targets = new Set(rateTargets(getState(), ids, on).map((t) => t.id));
+  if (!targets.size) return 0;
+  setState((s) => ({
+    ...s,
+    txs: s.txs.map((t) => {
+      if (!targets.has(t.id)) return t;
+      const { excludeFromRate: _old, ...rest } = t;
+      return on ? { ...rest, excludeFromRate: true } : rest;
+    }),
+  }));
+  return targets.size;
+}
 export function parseActions(text: string): { clean: string; actions: AdvisorAction[] } {
   const actions: AdvisorAction[] = [];
   for (const m of text.matchAll(TAG)) {
@@ -311,6 +341,17 @@ export function parseActions(text: string): { clean: string; actions: AdvisorAct
       actions.push({ type: "goal", name: p[0].slice(0, 60), target: amount });
     if ((m[1] === "movePayment" || m[1] === "moveIncome") && p[0] && validDate(p[1] ?? ""))
       actions.push({ type: m[1], id: p[0], date: p[1] ?? "" });
+    if (m[1] === "oneOff" || m[1] === "usualRate") {
+      const ids = [
+        ...new Set(
+          (m[2] ?? "")
+            .split(/[\s,;|]+/)
+            .map((x) => x.replace(/^id=/, "").trim())
+            .filter((x) => /^[\w-]{1,40}$/.test(x)),
+        ),
+      ].slice(0, 100);
+      if (ids.length) actions.push({ type: "oneOff", ids, on: m[1] === "oneOff" });
+    }
   }
   return { clean: text.replace(TAG, "").trim(), actions };
 }
@@ -331,6 +372,17 @@ export function describeAction(
         ? `«${item.name}»: ${"noDate" in item && item.noDate ? "без срока" : item.nextOn ?? ("once" in item ? item.once : undefined) ?? `${item.day}-го`}`
         : "Запись больше не найдена",
       after: a.date,
+    };
+  }
+  if (a.type === "oneOff") {
+    const list = rateTargets(s, a.ids, a.on);
+    const sum = rub(list.reduce((t, x) => t + x.amount, 0));
+    return {
+      title: a.on ? "Отметить покупки разовыми" : "Вернуть покупки в обычный темп",
+      before: `${list.length} на ${sum} — ${a.on ? "входят в обычный темп" : "отмечены разовыми"}`,
+      after: a.on
+        ? "не входят в обычный темп; в расходах и кошельке остаются"
+        : "снова входят в обычный темп",
     };
   }
   if (a.type === "transfer") {
@@ -393,6 +445,7 @@ export function applyAction(a: AdvisorAction): boolean {
     moveObligation(a.id, a.date);
     return true;
   }
+  if (a.type === "oneOff") return markOneOff(a.ids, a.on) > 0;
   if (a.type === "transfer") return !!transfer(a.amount, a.from);
   if (a.type === "schedule") {
     if (!validSchedule(a.rows)) return false;

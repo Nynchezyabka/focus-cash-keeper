@@ -7,7 +7,9 @@ import { ALL_FACTS, factNeeds, systemParts, type FactNeeds } from "@/lib/advisor
 import type { Usage } from "@/lib/parse";
 import { paymentObligations } from "@/lib/loan-schedule";
 import { debtFeeAt } from "@/lib/debt-fee";
-import { spendingRate } from "@/lib/report";
+import { makeBalanceReport, purchases, reportText, resolveSections, spendingRate } from "@/lib/report";
+import { reportSettings } from "@/lib/report-delivery";
+import { rateFacts, ratePreview } from "@/lib/rate-marks";
 import { dailyDiary, patternText } from "@/lib/spend-pattern";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -130,6 +132,14 @@ const KIND: Record<string, string> = {
   goal: "цель",
   transfer: "перевод карта↔наличные, не трата",
 };
+/** The report exactly as the person sees and sends it, with the sections they chose. */
+function currentReport(s: State) {
+  const sections = resolveSections(reportSettings().sections);
+  return {
+    text: reportText(makeBalanceReport(s, new Date(), sections.savings), sections),
+    scenario: sections.scenario,
+  };
+}
 /** Facts of the budget the advisor must rely on — it never invents numbers. */
 function context(s: State, readable = false, need: FactNeeds = ALL_FACTS) {
   const c = calc(s);
@@ -222,6 +232,7 @@ function context(s: State, readable = false, need: FactNeeds = ALL_FACTS) {
       `Платежи: ${obl}`,
       `Плановые доходы: ${inc}`,
       `Поступления и расходы: ${cashflow}`,
+      `Обычный темп и разовые покупки: ${rateFacts(s, true)}`,
       `Траты за 30 дней: ${spent}`,
       `Ритм трат за 30 дней: ${patternText(s).split("; ").join("\n")}`,
       `Траты по дням за 30 дней: ${dailyDiary(s).split("; ").join("\n")}`,
@@ -239,6 +250,7 @@ function context(s: State, readable = false, need: FactNeeds = ALL_FACTS) {
         .join("\n")}`,
       `Подтверждённые предпочтения: ${s.advisorMemory?.join("\n") || "пока нет"}`,
       `Прогноз по известным датам: ${forecastText(s)}`,
+      `Сводка баланса: как в «Сводке в Telegram» сейчас\n${currentReport(s).text.replace(/\n{2,}/g, "\n")}`,
     ].join("\n\n");
   const out = `ТЕКУЩИЕ ФАКТЫ (собраны на устройстве ${new Date().toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}; единственный источник цифр, цифры из прошлых сообщений устарели):
 Сегодня ${d(new Date())}, ${new Date().toLocaleDateString("ru-RU", { weekday: "long", year: "numeric" })}. На карте ${rub(s.balance)}, наличными ${rub(s.cash ?? 0)}, всего ${rub(c.total)}.
@@ -266,6 +278,7 @@ ${todayText} ${tomorrowText}
 Платежи и их состояние (оплаченные уже списаны и не резервируются): ${obl}.
 Плановые доходы: ${inc}.
 Поступления и расходы (рассчитано приложением): ${cashflow}.
+${rateFacts(s)}
 Траты за 30 дней: ${spent}.
 Ритм повседневных трат за 30 дней (посчитан приложением; «в такой день» — только дни, когда трата была; для вопросов «сколько заложить на N будней» умножай средний будний день на N): ${patternText(s)}.
 Траты по дням за 30 дней (повседневные, по категориям; дней без записи — трат не было): ${dailyDiary(s)}.
@@ -290,7 +303,7 @@ ${forecastText(s)}`;
   const drop: [boolean, RegExp][] = [
     [
       !need.spending,
-      /^(Траты за 30 дней|Ритм повседневных трат|Траты по дням|Последние операции за 30 дней)/,
+      /^(Траты за 30 дней|Ритм повседневных трат|Траты по дням|Последние операции за 30 дней|Покупки в обычном темпе|Отмечены разовыми)/,
     ],
     [!need.family, /^Семья:/],
     [!need.goals, /^Цели накоплений/],
@@ -298,10 +311,13 @@ ${forecastText(s)}`;
   ];
   let text = out;
   if (!need.forecast) text = text.replace(/\nПРОГНОЗ ПО ИЗВЕСТНЫМ ДАТАМ[\s\S]*$/, "");
-  return text
+  const report = currentReport(s);
+  return `${text
     .split("\n")
     .filter((l) => !drop.some(([off, re]) => off && re.test(l)))
-    .join("\n");
+    .join("\n")}
+СВОДКА БАЛАНСА (точный текст, который человек прямо сейчас видит в «Сводке в Telegram» и отправляет; разделы выбраны им${report.scenario ? "" : "; раздел «Сценарий по прошлому темпу» у него выключен"}):
+${report.text}`;
 }
 
 function forecastText(s: State) {
@@ -332,7 +348,8 @@ const RULES = `Ты — помощник по личному бюджету в �
 [[payment:НАЗВАНИЕ|СУММА|ГГГГ-ММ-ДД]] — разовый платёж в план; [[goal:НАЗВАНИЕ|СУММА]] — цель накоплений.
 [[schedule:НАЗВАНИЕ|ГГГГ-ММ-ДД СУММА; ГГГГ-ММ-ДД СУММА; ...]] — новый график кредита или рассрочки (все платежи из скриншота или текста; если год не указан — ближайший будущий, через Новый год — следующий). Это кнопка добавления графика прямо отсюда, не отправляй человека в другой раздел.
 [[movePayment:ID|ГГГГ-ММ-ДД]] — перенести платёж; [[moveIncome:ID|ГГГГ-ММ-ДД]] — перенести ближайший доход. ID бери только из текущих фактов, никогда не выдумывай. Если запись неоднозначна, уточни название. Оплаченные строки графика не переноси.
-Не добавляй теги без просьбы человека.
+[[oneOff:ID,ID,...]] — отметить уже записанные покупки разовыми («Не учитывать в обычном темпе»); [[usualRate:ID,ID,...]] — вернуть отмеченные покупки в обычный темп. ID бери только из списков покупок в ФАКТАХ, все покупки — в одном теге. В карточке человек увидит список, снимет лишние галочки и увидит новый темп и вывод сценария — не считай их сама.
+Не добавляй теги без просьбы человека. Тег oneOff уместен, когда человек спрашивает про темп, сценарий или что отметить разовым.
 НЕ заканчивай ответ дежурными вопросами и предложениями («Хотите, я…?», «Нужно что-то ещё?»). Уточняющий вопрос задавай, только если без него нельзя посчитать.
 Если спрашивают, как пользоваться приложением, отвечай по этой инструкции, не выдумывай кнопок и функций, которых в ней нет:
 ${GUIDE_TEXT}
@@ -368,6 +385,10 @@ ${GUIDE_TEXT}
 12. ПОХОЖИЕ ИСТОРИИ: можно говорить живо — «похожие ситуации часто встречаются в “Дневниках трат” Т—Ж: у семей с маленьким ребёнком заметная доля уходит на…» — но только как общий образ. Не выдумывай названия статей, авторов, ссылки и точные цифры из конкретных дневников. Без канцелярита и пустых общих фраз: каждое предложение — цифра, вывод или шаг.
 13. КАТЕГОРИИ И ТРИ КУЧКИ: «Обязательное» — счета и долги с жёстким сроком; «Безопасность» — тылы, ресурс и здоровье; «Жизнь и радости» — силы и радость сегодня. Не дели деньги поровну. Игрушка ребёнка или питомца не становится безопасностью только из-за получателя; корм, лечение, вещи для малыша могут иметь разную цель. По чеку, сумме, кучке или словам «впрок» нельзя установить мотив и необходимость. Если цель неизвестна и влияет на выбор — спроси, для чего покупка; не диагностируй тревогу, не называй гнездование автоматически оправданием. Без просьбы ничего не переноси. Персональная настройка одной кнопкой пока не поддерживается.  объясняй по главе справки «Три кучки: куда что относить». Покупку относят по цели, а не по названию товара. Если спрашивают, как разложить категории, а о быте человека известно мало — задай один вопрос о составе семьи и крупных предстоящих делах, затем предложи короткий набор: 3–5 категорий на кучку с примерами, что куда. Не дроби мелко. Кучка не оправдывает покупку: если закупки впрок оставляют меньше, чем нужно на обязательное, скажи это прямо и спокойно, с цифрой из данных. Не называй трату полезной или лишней по одной только кучке и не успокаивай без оснований в цифрах.
 14. СЕГОДНЯ И ЗАВТРА: «Сегодня свободно 0» — остаток дневного ориентира, а не отсутствие денег на счёте. Покажи дневной ориентир и уже записанные траты сегодня из ФАКТОВ, затем доступные деньги вне резерва. Не утверждай, что поступление сегодня не влияет на норму: записанный доход меняет баланс и запускает пересчёт, но траты могут всё ещё превышать новый ориентир. Не выдумывай прежнюю норму и рост без данных до поступления. «С завтрашнего дня» — условная оценка по текущему остатку, если больше не тратить сегодня; она не гарантирует завтрашнюю норму и не учитывает ещё не полученный доход как реальные деньги. Если завтра ожидается доход — его получение нужно подтвердить. Отсутствие запланированных доходов — неизвестность, не доказательство нулевых будущих поступлений; условную дату расчёта не называй доходом.
+16. СВОДКА И ТЕМП: блок «СВОДКА БАЛАНСА» в ФАКТАХ — тот же текст, что человек видит в приложении; не проси его копировать или пересказывать. «Обычный темп» — среднее за 14 полных дней: сумма покупок из списка «Покупки в обычном темпе», делённая на число дней. Это не значит, что столько уходит каждый день: объясняй, какие крупные покупки подняли среднее, по списку из ФАКТОВ. Вывод сценария («достаточно» или «может не хватить») бери из сводки и не смягчай его.
+Что предлагать отметить разовым: покупку, которая по названию и сумме вряд ли повторится в ближайшие две недели — запас впрок, одежда, вещи к рождению ребёнка, подготовка к празднику или дню рождения, подарки, техника, лекарства или витамины курсом на месяц и дольше. Не предлагай обычную еду, кафе, кофе, транспорт и мелкие повторяющиеся покупки. Категория и кучка сами не делают покупку разовой — смотри на название и сумму; если не уверена, назови покупку вопросом и не включай в тег. Повторяющуюся каждый месяц оплату (кружок, подписка) лучше предложить внести в «План → Платежи», а не отмечать. Перечисли предложенное коротко с суммами, без оценок нужности.
+Отметка ничего не меняет в деньгах и расходах — только темп в сценарии. Не обещай, что после отметки денег хватит: новый вывод покажут карточка и сводка.
+Как отмечать самой дальше: при записи траты раскрыть «Разовая закупка или запас» и включить «Не учитывать в обычном темпе»; у записанной — нажать на операцию в истории и включить тот же переключатель. Удобный признак: «куплю ли я это снова в ближайшие две недели?» — если нет, покупка разовая.
 15. ДИНАМИКА: сравнивай записанные поступления и все расходы за один и тот же период. Переводы между своими кошельками и из накоплений — не заработок. Разовая закупка влияет на итог периода, но не доказывает постоянный темп или импульсивность. Не обещай «все обязательства защищены» по одному резерву. Группа не определяет, является ли трата плановой: заказ при получении можно внести в платежи независимо от кучки.`;
 
 type Msg = ChatMsg & {
@@ -1189,6 +1210,8 @@ function ActionCard({
 }) {
   const [gone, setGone] = useState(false);
   if (gone) return null;
+  if (a.type === "oneOff")
+    return <RateCard a={a} s={s} done={done} onDone={onDone} onReject={() => setGone(true)} />;
   const v = describeAction(a, s);
   return (
     <div className="space-y-2 rounded-2xl border border-border bg-card p-3 text-sm">
@@ -1220,6 +1243,113 @@ function ActionCard({
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Purchases the Помощник suggests marking one-off: the person picks, the app shows what changes. */
+function RateCard({
+  a,
+  s,
+  done,
+  onDone,
+  onReject,
+}: {
+  a: Extract<AdvisorAction, { type: "oneOff" }>;
+  s: State;
+  done?: boolean | undefined;
+  onDone: () => void;
+  onReject: () => void;
+}) {
+  const [off, setOff] = useState<string[]>([]);
+  const all = ratePreview(s, a.ids, a.on);
+  const picked = a.ids.filter((id) => !off.includes(id));
+  const v = ratePreview(s, picked, a.on);
+  const title = a.on ? "Отметить покупки разовыми" : "Вернуть покупки в обычный темп";
+  if (done)
+    return (
+      <div className="space-y-1 rounded-2xl border border-border bg-card p-3 text-sm">
+        <p className="font-medium text-foreground">{title}</p>
+        <p className="text-xs text-primary">Применено</p>
+      </div>
+    );
+  if (!all.items.length)
+    return (
+      <div className="space-y-1 rounded-2xl border border-border bg-card p-3 text-sm">
+        <p className="font-medium text-foreground">{title}</p>
+        <p className="text-xs text-muted-foreground">
+          {a.on
+            ? "Эти покупки уже отмечены или больше не найдены."
+            : "Эти покупки уже в обычном темпе или больше не найдены."}
+        </p>
+      </div>
+    );
+  return (
+    <div className="space-y-2 rounded-2xl border border-border bg-card p-3 text-sm">
+      <p className="font-medium text-foreground">{title}</p>
+      <p className="text-xs text-muted-foreground">
+        Деньги и расходы не меняются — только обычный темп в сценарии. Снимите галочку с покупок,
+        которые повторяются.
+      </p>
+      <ul className="space-y-1">
+        {all.items.map((t) => (
+          <li key={t.id}>
+            <label className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2 py-1">
+              <Checkbox
+                className="mt-0.5"
+                checked={!off.includes(t.id)}
+                onCheckedChange={(on) =>
+                  setOff((x) => (on ? x.filter((id) => id !== t.id) : [...x, t.id]))
+                }
+              />
+              <span className="min-w-0">
+                <span className="block break-words text-foreground">
+                  {t.note || cat(t.category).name}
+                </span>
+                <span className="block text-xs text-muted-foreground">
+                  {d(new Date(t.date))} · {cat(t.category).name}
+                </span>
+              </span>
+              <span className="tabular-nums text-foreground">{rub(t.amount)}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-muted-foreground">
+        Выбрано: {v.items.length} {purchases(v.items.length)} на&nbsp;{rub(v.sum)}
+      </p>
+      {v.before !== null && v.after !== null && (
+        <p className="text-xs text-foreground">
+          Обычный темп за&nbsp;14&nbsp;дней: ≈&nbsp;{rub(v.before)} → ≈&nbsp;{rub(v.after)}{" "}
+          в&nbsp;день
+        </p>
+      )}
+      {v.verdictAfter && (
+        <p className="text-xs text-foreground">
+          Сценарий:{" "}
+          {v.verdictBefore === v.verdictAfter
+            ? `${v.verdictAfter} — вывод не меняется`
+            : `было «${v.verdictBefore}», станет «${v.verdictAfter}»`}
+          .
+        </p>
+      )}
+      <div className="flex gap-2">
+        <Button
+          size="sm"
+          disabled={!v.items.length}
+          onClick={() => {
+            if (applyAction({ ...a, ids: picked })) {
+              toast("Готово");
+              onDone();
+            } else toast("Не удалось применить: покупки не найдены");
+          }}
+        >
+          Применить
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onReject}>
+          Отклонить
+        </Button>
+      </div>
     </div>
   );
 }
