@@ -179,7 +179,7 @@ describe("one-off marks from the advisor", () => {
     const facts = rateFacts(getState(), false, now);
     expect(facts).toContain("[id=coat]");
     expect(facts).not.toContain("[id=rent]");
-    expect(facts).toContain("Отмечены разовыми и в темп не входят: 1 на 2 800 ₽");
+    expect(facts).toMatch(/Отмечены разовыми и в темп не входят: 1 на 2\s800\s₽/);
     expect(rateFacts(getState(), true, now)).not.toContain("id=");
   });
 });

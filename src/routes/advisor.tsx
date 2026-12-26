@@ -7,7 +7,13 @@ import { ALL_FACTS, factNeeds, systemParts, type FactNeeds } from "@/lib/advisor
 import type { Usage } from "@/lib/parse";
 import { paymentObligations } from "@/lib/loan-schedule";
 import { debtFeeAt } from "@/lib/debt-fee";
-import { makeBalanceReport, purchases, reportText, resolveSections, spendingRate } from "@/lib/report";
+import {
+  makeBalanceReport,
+  purchases,
+  reportText as balanceReportText,
+  resolveSections,
+  spendingRate,
+} from "@/lib/report";
 import { reportSettings } from "@/lib/report-delivery";
 import { rateFacts, ratePreview } from "@/lib/rate-marks";
 import { dailyDiary, patternText } from "@/lib/spend-pattern";
@@ -136,7 +142,7 @@ const KIND: Record<string, string> = {
 function currentReport(s: State) {
   const sections = resolveSections(reportSettings().sections);
   return {
-    text: reportText(makeBalanceReport(s, new Date(), sections.savings), sections),
+    text: balanceReportText(makeBalanceReport(s, new Date(), sections.savings), sections),
     scenario: sections.scenario,
   };
 }
