@@ -286,7 +286,7 @@ describe("one-off purchases and optional scenarios", () => {
     expect(text.indexOf("Доход в плане")).toBeLessThan(text.indexOf("Ближайшие платежи"));
     expect(text.indexOf("Ближайшие платежи")).toBeLessThan(text.indexOf("Поступления и расходы"));
     expect(reportText(r, { scenario: true }).replace(/\u00a0/g, " ")).toContain(
-      "Сценарий по прошлому темпу",
+      "Сценарий по темпу за 14 дней",
     );
   });
   it("does not invent a comparison horizon when expected income has no date", () => {

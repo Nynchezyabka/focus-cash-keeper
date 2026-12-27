@@ -378,8 +378,8 @@ export function describeAction(
     const list = rateTargets(s, a.ids, a.on);
     const sum = rub(list.reduce((t, x) => t + x.amount, 0));
     return {
-      title: a.on ? "Отметить покупки разовыми" : "Вернуть покупки в обычный темп",
-      before: `${list.length} на ${sum} — ${a.on ? "входят в обычный темп" : "отмечены разовыми"}`,
+      title: a.on ? "Не учитывать покупки в обычном темпе" : "Вернуть покупки в обычный темп",
+      before: `${list.length} на ${sum} — ${a.on ? "входят в обычный темп" : "не входят в обычный темп"}`,
       after: a.on
         ? "не входят в обычный темп; в расходах и кошельке остаются"
         : "снова входят в обычный темп",

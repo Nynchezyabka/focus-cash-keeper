@@ -14,7 +14,7 @@ export function RateExclusion({
         <Switch checked={value} onCheckedChange={onChange} />
       </label>
       <p className="text-xs text-muted-foreground">
-        Для разовой закупки или запаса. Сумма остаётся в&nbsp;расходах и&nbsp;вычитается
+        Для закупок впрок и редких трат. Сумма остаётся в&nbsp;расходах и&nbsp;вычитается
         из&nbsp;кошелька, но&nbsp;не&nbsp;повторяется в&nbsp;сценарии будущих трат.
       </p>
     </div>

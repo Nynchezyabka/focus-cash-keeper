@@ -56,6 +56,6 @@ export function rateFacts(s: State, readable = false, now = new Date()) {
   return [
     `Обычный темп за ${days} полных дн.: ≈ ${rub(rate.expense)} в день — это ${rub(total)} по ${counted.length} ${purchases(counted.length)}, делённые на ${days} дн.; среднее за период, а не сумма каждого дня. Платежи из плана, копилки и переводы внутри семьи в темп не входят.`,
     `Покупки в обычном темпе, от крупных к мелким${counted.length > shown.length ? ` (первые ${shown.length} из ${counted.length})` : ""}: ${shown.map(line).join(sep) || "нет"}`,
-    `Отмечены разовыми и в темп не входят: ${marked.length ? `${marked.length} на ${rub(rate.oneOff.sum)}${readable ? "\n" : " — "}${marked.map(line).join(sep)}` : "пока ничего"}`,
+    `Закупки впрок и редкие траты, не входящие в обычный темп: ${marked.length ? `${marked.length} на ${rub(rate.oneOff.sum)}${readable ? "\n" : " — "}${marked.map(line).join(sep)}` : "пока ничего"}`,
   ].join("\n");
 }

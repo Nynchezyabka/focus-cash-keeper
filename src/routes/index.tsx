@@ -860,7 +860,7 @@ function ExpenseDialog({
         {!family && (
           <details>
             <summary className="cursor-pointer text-sm text-muted-foreground">
-              Разовая закупка или запас
+              Закупки впрок и редкие траты
             </summary>
             <div className="pt-2">
               <RateExclusion value={excludeFromRate} onChange={setExcludeFromRate} />

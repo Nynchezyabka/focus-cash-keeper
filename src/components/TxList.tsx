@@ -62,7 +62,7 @@ export function TxList({ txs }: { txs: Tx[] }) {
                       day: "numeric",
                       month: "short",
                     })}
-                    {t.excludeFromRate ? " · разовая" : ""}
+                    {t.excludeFromRate ? " · вне обычного темпа" : ""}
                     {t.orig
                       ? ` · ${t.orig.amount} ${currency(t.orig.currency).sign} → ${rub(t.amount)}`
                       : ""}
