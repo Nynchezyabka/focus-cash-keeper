@@ -19,7 +19,7 @@ import {
 export function CategoryPicker({
   value,
   onPick,
-  groups = ["life", "must", "safe"],
+  groups = ["must", "safe", "life"],
 }: {
   value?: string;
   onPick: (id: string) => void;

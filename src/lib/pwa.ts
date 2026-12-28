@@ -1,5 +1,5 @@
 // Обновления приложения: автоматическая проверка при запуске, ручная проверка и перезагрузка начисто.
-export const APP_VERSION = "1.81.1";
+export const APP_VERSION = "1.81.2";
 
 function refused(): boolean {
   if (!import.meta.env.PROD) return true;
@@ -49,27 +49,26 @@ export function hasPendingInput(): boolean {
   if (document.querySelector('[data-unsaved="true"]')) return true;
   const active = document.activeElement;
   if (active && hasText(active)) return true;
-  // любое открытое окно (быстрый ввод с ярлыка и т.п.) — не перезагружаем
-  return !!document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]');
-}
-
-function offerUpdate() {
-  void import("sonner").then(({ toast }) =>
-    toast("Есть новая версия. Обновить?", {
-      id: "app-update",
-      duration: Infinity,
-      action: { label: "Обновить", onClick: () => window.location.reload() },
-    }),
+  // Open forms stay protected; the read-only update history is safe to reload.
+  return !!document.querySelector(
+    '[role="dialog"]:not([data-update-safe="true"]), [role="alertdialog"]:not([data-update-safe="true"]), dialog[open]:not([data-update-safe="true"])',
   );
 }
 
+let reloadScheduled = false;
+
 function reloadForUpdate() {
-  if (hasPendingInput()) {
-    offerUpdate();
-    return;
-  }
-  void import("sonner").then(({ toast }) => toast("Загружаю новую версию…"));
-  setTimeout(() => window.location.reload(), 800);
+  if (reloadScheduled) return;
+  reloadScheduled = true;
+  const attempt = () => {
+    if (hasPendingInput()) {
+      setTimeout(attempt, 1000);
+      return;
+    }
+    window.location.reload();
+  };
+  // Check again just before reloading: a person can open a form during this delay.
+  setTimeout(attempt, 800);
 }
 
 export function initPwa() {

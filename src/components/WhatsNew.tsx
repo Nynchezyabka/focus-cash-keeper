@@ -20,7 +20,7 @@ export function WhatsNew({ open: forced, onClose }: { open?: boolean; onClose?: 
   };
   return (
     <Dialog open={!!shown?.length && (forced ?? true)} onOpenChange={(o) => !o && close()}>
-      <DialogContent className="max-h-[85vh] max-w-sm overflow-y-auto">
+      <DialogContent data-update-safe="true" className="max-h-[85vh] max-w-sm overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-primary" /> Что нового

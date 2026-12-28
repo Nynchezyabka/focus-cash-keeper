@@ -163,6 +163,14 @@ function Today({ s }: { s: State }) {
                 <Info className="h-4 w-4" />
               </Button>
             </div>
+            {tomorrow.reason === "income" ? (
+              <div className="px-4 pb-4 pt-2">
+                <p className="text-sm">Завтра ожидается доход</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  На&nbsp;сегодня свободно <span className="whitespace-nowrap font-medium text-foreground">{rub(Math.max(0, c.freeToday))}</span>
+                </p>
+              </div>
+            ) : (
             <div className="grid grid-cols-2 pb-4 pt-2">
               <div aria-label="Ориентир на завтра" className="min-w-0 px-4">
                 <p className="text-xs text-muted-foreground">Завтра</p>
@@ -171,7 +179,7 @@ function Today({ s }: { s: State }) {
                 </p>
                 {tomorrow.amount === null && (
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {tomorrow.reason === "income" ? "Ожидается доход" : "Нет даты дохода"}
+                    Нет даты дохода
                   </p>
                 )}
               </div>
@@ -188,6 +196,7 @@ function Today({ s }: { s: State }) {
                 )}
               </div>
             </div>
+            )}
           </div>
           <Link
             to="/calendar"
@@ -356,24 +365,24 @@ function Today({ s }: { s: State }) {
             ) : (
               <p>
                 {tomorrow.reason === "income"
-                  ? "Завтра ожидается доход. Ориентир появится после подтверждения поступления."
+                  ? "Завтра ожидается доход. Пока он не поступил, новые деньги не учитываются. Подтвердите поступление — появятся новые ориентиры."
                   : "Дата дохода не указана — дневного прогноза нет. Добавьте её в календарь."}
               </p>
             )}
             {c.hasIncomeDate && (
               <>
-                <p>
+                {tomorrow.reason !== "income" && <p>
                   На&nbsp;{Math.min(7, c.days)}&nbsp;
                   {plural(Math.min(7, c.days), "день", "дня", "дней")} ≈&nbsp;{rub(c.week)}{" "}
-                  по&nbsp;текущему плану. Это не&nbsp;завтрашняя сумма, умноженная на&nbsp;семь:
-                  учитываются ближайшие платежи и&nbsp;дата дохода.
-                </p>
+                  — на&nbsp;сегодня и&nbsp;следующие дни, но&nbsp;не&nbsp;дальше ближайшего дохода.
+                  Сумма учитывает резерв и&nbsp;перенос с&nbsp;прошлых дней.
+                </p>}
                 <p>
-                  Ориентир сегодня {rub(c.dailyNorm)}
+                  На&nbsp;сегодня: {rub(c.dailyNorm)}
                   {c.carry >= 1
-                    ? `: норма ${rub(c.baseNorm)} + ${rub(c.carry)} с прошлых дней`
+                    ? ` (норма ${rub(c.baseNorm)} + ${rub(c.carry)} с прошлых дней)`
                     : ""}
-                  . Потрачено сегодня {rub(c.spentToday)}.
+                  . Уже потрачено {rub(c.spentToday)}. Осталось {rub(Math.max(0, c.freeToday))}.
                 </p>
               </>
             )}
