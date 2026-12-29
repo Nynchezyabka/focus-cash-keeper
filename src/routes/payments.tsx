@@ -2,7 +2,7 @@ import { activeGoals } from "@/lib/goals";
 import { DebtFeeFields, DebtFeeSummary } from "@/components/DebtFee";
 import { validDebtFee } from "@/lib/debt-fee";
 import { LoanScheduleCard, LoanScheduleEditor } from "@/components/LoanSchedule";
-import { paymentObligations } from "@/lib/loan-schedule";
+import { paymentObligations, paymentPlanSettled } from "@/lib/loan-schedule";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { Check, CalendarClock, HandCoins, Lock, Plus, Trash2, Pencil } from "lucide-react";
@@ -69,6 +69,7 @@ function Payments({ s }: { s: State }) {
   const [paying, setPaying] = useState<Obligation | null>(null);
   const [loan, setLoan] = useState(false);
   const [schedule, setSchedule] = useState<Obligation | "new" | null>(null);
+  const [paidOpen, setPaidOpen] = useState(false);
   const list = [...s.obligations]
     .map((o) => {
       if (!o.schedule) return { o, due: obligationDue(o) };
@@ -79,6 +80,7 @@ function Payments({ s }: { s: State }) {
     })
     .sort((a, b) => +a.due - +b.due);
   const fmt = (d: Date) => d.toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+  const paidCount = list.filter(({ o }) => paymentPlanSettled(s, o)).length;
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-2">
@@ -110,13 +112,22 @@ function Payments({ s }: { s: State }) {
           onClose={() => setSchedule(null)}
         />
       )}
-      {[false, true].map((undated) => {
-        const group = list.filter(({ o }) => !!o.noDate === undated);
+      {["dated", "undated", "paid"].map((section) => {
+        const undated = section === "undated";
+        const archive = section === "paid";
+        const group = list.filter(({ o }) => archive
+          ? paymentPlanSettled(s, o)
+          : !paymentPlanSettled(s, o) && !!o.noDate === undated);
         if (!group.length) return null;
-        return <section key={String(undated)} className="space-y-2" aria-label={undated ? "Долги без срока" : "Платежи с датой"}>
-        <h2 className="text-base font-medium">{undated ? "Долги без срока" : "Платежи с датой"}</h2>
+        return <section key={section} className="space-y-2" aria-label={archive ? "Оплаченные" : undated ? "Долги без срока" : "Платежи с датой"}>
+        {archive ? <>
+          <Button variant="secondary" className="w-full justify-between" aria-expanded={paidOpen} aria-controls="paid-payments" onClick={() => setPaidOpen(!paidOpen)}>
+            <span>Оплаченные ({paidCount})</span><span>{paidOpen ? "Свернуть" : "Показать"}</span>
+          </Button>
+          {paidOpen && <p className="text-xs text-muted-foreground">Записи сохранены. Можно посмотреть детали и отменить оплату. Следующий неоплаченный регулярный платёж появится в основном списке.</p>}
+        </> : <h2 className="text-base font-medium">{undated ? "Долги без срока" : "Платежи с датой"}</h2>}
         {undated && <p className="text-xs text-muted-foreground">Можно вернуть часть или всю сумму, а дату назначить позже.</p>}
-      <ul className="space-y-2 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 lg:space-y-0">
+      {(!archive || paidOpen) && <ul id={archive ? "paid-payments" : undefined} className="space-y-2 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 lg:space-y-0">
         {group.map(({ o, due }) => {
           if (o.schedule)
             return <LoanScheduleCard key={o.id} s={s} o={o} onEdit={() => setSchedule(o)} />;
@@ -195,7 +206,7 @@ function Payments({ s }: { s: State }) {
             </li>
           );
         })}
-      </ul>
+      </ul>}
       </section>;
       })}
       {list.length === 0 && (

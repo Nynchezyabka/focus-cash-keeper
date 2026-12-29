@@ -1,4 +1,4 @@
-import type { Obligation, State } from "./budget";
+import { isPaid, obligationDue, type Obligation, type State } from "./budget";
 
 export interface ScheduleRow {
   id: string;
@@ -33,6 +33,11 @@ export function schedulePayments(o: Obligation): Obligation[] {
 }
 export function paymentObligations(s: State) {
   return s.obligations.flatMap((o) => (o.schedule ? schedulePayments(o) : o.noDate ? [] : [o]));
+}
+/** Only hide a credit when every row is settled; no stored archive flag or money mutation. */
+export function paymentPlanSettled(s: State, o: Obligation, now = new Date()) {
+  if (o.schedule) return o.schedule.length > 0 && scheduleTotals(s, o).remaining === 0;
+  return isPaid(s, o, obligationDue(o, now));
 }
 export function scheduleTotals(s: State, o: Obligation) {
   const rows = schedulePayments(o).map((p) => {

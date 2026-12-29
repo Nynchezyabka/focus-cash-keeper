@@ -166,7 +166,7 @@ export function makeBalanceReport(
 export const SECTIONS = [
   ["balance", "Всего денег"],
   ["setAside", "Резерв"],
-  ["free", "Доступно на жизнь"],
+  ["free", "Свободный остаток"],
   ["rate", "Поступления и расходы"],
   ["scenario", "Сценарий по прошлому темпу"],
   ["payments", "Платежи и кредиты"],
@@ -217,7 +217,7 @@ export function reportHtml(r: BalanceReport, chosen?: Partial<Sections>) {
         : r.today >= 0
           ? `💚 <b>Свободно сегодня: ${rub(r.today)}</b>`
           : `💚 <b>Свободно сегодня: 0 ₽</b> (сверх дневной суммы ${rub(-r.today)})`,
-      `Доступно на жизнь${r.nextDate ? " до " + dateText(r.nextDate) : " вне резерва"}: ${rub(r.free)}`,
+      `${r.nextDate ? "Свободно до " + dateText(r.nextDate) : "Свободно вне резерва"}: ${rub(r.free)}`,
     ];
     blocks.push(lines);
   }

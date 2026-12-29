@@ -308,7 +308,7 @@ function Today({ s }: { s: State }) {
           <div className="mx-3 border-t border-border" />
           <div className="grid grid-cols-2">
             <Stat
-              label="Отложено на платежи"
+              label="В резерве"
               Icon={Lock}
               value={
                 c.setAsideShort > 0 ? `${rub(c.setAside)} из ${rub(c.reserve)}` : rub(c.setAside)
@@ -391,7 +391,7 @@ function Today({ s }: { s: State }) {
             )}
             <p>
               На&nbsp;карте и&nbsp;наличными {rub(c.total)}. В&nbsp;резерве {rub(c.setAside)};
-              подробности — в&nbsp;плитке «Отложено на&nbsp;платежи».
+              подробности — в&nbsp;плитке «В&nbsp;резерве».
             </p>
           </div>
           <Button variant="secondary" onClick={() => setDialog(null)}>
@@ -530,11 +530,12 @@ function ReserveDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-sm grid-cols-[minmax(0,1fr)]">
         <DialogHeader>
-          <DialogTitle>Что отложено</DialogTitle>
+          <DialogTitle>Что в резерве</DialogTitle>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">
           Эти деньги остаются на карте или наличными, но не входят в «Сегодня свободно». Здесь
-          неоплаченная часть платежей ближайших 60 дней и деньги на следующие недели. Ожидаемый
+          неоплаченная часть платежей и покупок по плану ближайших 60 дней, возвраты долгов с датой
+          и деньги на следующие недели. Для долга без срока резерв не рассчитывается. Ожидаемый
           доход не обнуляет резерв. При нехватке денег сначала сохраняется доступный минимум
           на жизнь.
         </p>

@@ -2,7 +2,7 @@ import { retryQuestion, selectedDialogue } from "@/lib/chat-selection";
 import { Checkbox } from "@/components/ui/checkbox";
 import { reviewRange, reviewText } from "@/lib/review";
 import { activeGoals, familyCollected, goalSaved, unassigned } from "@/lib/goals";
-import { GUIDE_TEXT } from "@/lib/guide";
+import { ADVISOR_HELP, GUIDE_TEXT } from "@/lib/guide";
 import { ALL_FACTS, factNeeds, systemParts, type FactNeeds } from "@/lib/advisor-prompt";
 import type { Usage } from "@/lib/parse";
 import { paymentObligations } from "@/lib/loan-schedule";
@@ -22,6 +22,7 @@ import remarkGfm from "remark-gfm";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import {
+  HelpCircle,
   ImagePlus,
   Send,
   Trash2,
@@ -221,7 +222,7 @@ function context(s: State, readable = false, need: FactNeeds = ALL_FACTS) {
     fam = "пользователь попросил не передавать цифры семьи";
   else if (f?.members?.length) {
     const ft = familyTotals(f.members);
-    fam = `участников ${f.members.length}; свободно сегодня вместе ${rub(ft.today)}; на картах и наличными вместе ${rub(ft.total)}; отложено на платежи вместе ${rub(ft.reserve)}; накопления вместе ${rub(ft.cushion)}; до ближайшего дохода через ${ft.nearestDays} дн. вместе можно ${rub(ft.untilIncome)}. ${readable ? "Бюджеты участников остаются раздельными." : "Бюджеты раздельные: деньги партнёра — не твои, предлагай их только как тему для разговора, не как источник."}`;
+    fam = `участников ${f.members.length}; свободно сегодня вместе ${rub(ft.today)}; на картах и наличными вместе ${rub(ft.total)}; в резерве вместе ${rub(ft.reserve)}; накопления вместе ${rub(ft.cushion)}; до ближайшего дохода через ${ft.nearestDays} дн. вместе можно ${rub(ft.untilIncome)}. ${readable ? "Бюджеты участников остаются раздельными." : "Бюджеты раздельные: деньги партнёра — не твои, предлагай их только как тему для разговора, не как источник."}`;
   }
   const goalsText =
     activeGoals(s)
@@ -234,7 +235,7 @@ function context(s: State, readable = false, need: FactNeeds = ALL_FACTS) {
     return [
       `Деньги сейчас: На карте ${rub(s.balance)}, наличными ${rub(s.cash ?? 0)}, всего ${rub(c.total)}.\nНакопления ${rub(s.cushion)}, из них наличными ${rub(s.cushionCash ?? 0)} — не входят в общий остаток.`,
       `${c.hasIncomeDate ? `До ожидаемого дохода: ${d(c.next.date)}, через ${c.days} дн.` : "Дата дохода не указана."}\n${todayText} ${tomorrowText}\nДоступно вне резерва ${rub(freeUntilIncome(c))}. Минимум на жизнь ${rub(c.minDaily)} в день.`,
-      `Отложено на платежи: ${rub(c.held)} из необходимых ${rub(c.reserve)}.${c.shortfall > 0 ? `\nНа платежи не хватает ${rub(c.payGap)}${c.shortfall !== c.payGap ? `; вместе с минимумом на жизнь — ${rub(c.shortfall)}` : ""}.` : ""}\n${resv}`,
+      `Резерв на платежи: ${rub(c.held)} из необходимых ${rub(c.reserve)}.${c.shortfall > 0 ? `\nНа платежи не хватает ${rub(c.payGap)}${c.shortfall !== c.payGap ? `; вместе с минимумом на жизнь — ${rub(c.shortfall)}` : ""}.` : ""}\n${resv}`,
       `Платежи: ${obl}`,
       `Плановые доходы: ${inc}`,
       `Поступления и расходы: ${cashflow}`,
@@ -634,6 +635,7 @@ function Chat({ s }: { s: State }) {
   if (!hasKey)
     return (
       <div className="space-y-3 rounded-2xl bg-card p-5 text-sm">
+        <AdvisorHelp />
         {noKeyOpener && (
           <p className="rounded-xl bg-secondary p-3 text-secondary-foreground">{noKeyOpener}</p>
         )}
@@ -658,6 +660,7 @@ function Chat({ s }: { s: State }) {
   return (
     <div className="flex h-[calc(100dvh-11rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] min-h-64 flex-col lg:relative lg:mx-auto lg:h-[calc(100dvh-7rem)] lg:max-w-4xl lg:pl-60">
       <div className="mb-3 flex flex-wrap items-center gap-1.5 lg:absolute lg:left-0 lg:top-0 lg:w-52 lg:flex-col lg:items-stretch">
+        <AdvisorHelp />
         <p className="hidden px-1 text-xs text-muted-foreground lg:block">
           {nameOf(s.advisorName)} учитывает ваши правила, память и цифры приложения. Характер — над
           полем ввода.
@@ -1519,4 +1522,23 @@ function ThinkingNote() {
       )}
     </div>
   );
+}
+
+function AdvisorHelp() {
+  const [open, setOpen] = useState(false);
+  return <>
+    <Button variant="secondary" size="sm" className="rounded-full lg:justify-start" onClick={() => setOpen(true)}>
+      <HelpCircle /> Что умеет Помощник
+    </Button>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent data-update-safe="true" className="max-h-[85dvh] overflow-y-auto">
+        <DialogHeader><DialogTitle>Что умеет Помощник</DialogTitle></DialogHeader>
+        <ul className="list-disc space-y-3 pl-4 text-sm">
+          {ADVISOR_HELP.map((text) => <li key={text}>{text}</li>)}
+        </ul>
+        <p className="text-xs text-muted-foreground">Для ответов ИИ нужны ваш ключ и связь с выбранным сервисом. Помощник может ошибаться: проверьте предложенные изменения перед применением.</p>
+        <Button onClick={() => setOpen(false)}>Понятно</Button>
+      </DialogContent>
+    </Dialog>
+  </>;
 }
