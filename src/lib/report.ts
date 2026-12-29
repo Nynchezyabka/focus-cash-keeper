@@ -217,7 +217,7 @@ export function reportHtml(r: BalanceReport, chosen?: Partial<Sections>) {
         : r.today >= 0
           ? `💚 <b>Свободно сегодня: ${rub(r.today)}</b>`
           : `💚 <b>Свободно сегодня: 0 ₽</b> (сверх дневной суммы ${rub(-r.today)})`,
-      `${r.nextDate ? "Свободно до " + dateText(r.nextDate) : "Свободно вне резерва"}: ${rub(r.free)}`,
+      `${r.nextDate ? "Свободно до дохода (" + dateText(r.nextDate) + ")" : "Свободно вне резерва"}: ${rub(r.free)}`,
     ];
     blocks.push(lines);
   }

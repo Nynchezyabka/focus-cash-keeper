@@ -123,7 +123,7 @@ describe("daily report delivery", () => {
     const body = mockFetch.mock.calls[0]?.[1]?.body as URLSearchParams;
     expect(body.get("text")).not.toContain("На карте");
     expect(body.get("text")).not.toContain("Прогноз");
-    expect(body.get("text")).toContain("Доступно на");
+    expect(body.get("text")).toContain("Свободно вне резерва");
   });
 });
 describe("own bot setup and isolation", () => {
