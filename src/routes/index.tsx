@@ -167,20 +167,23 @@ function Today({ s }: { s: State }) {
               <div className="px-4 pb-4 pt-2">
                 <p className="text-sm">Завтра ожидается доход</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  На&nbsp;сегодня свободно <span className="whitespace-nowrap font-medium text-foreground">{rub(Math.max(0, c.freeToday))}</span>
+                  На&nbsp;сегодня свободно{" "}
+                  <span className="whitespace-nowrap font-medium text-foreground">
+                    {rub(Math.max(0, c.freeToday))}
+                  </span>
                 </p>
               </div>
             ) : (
-            <div className="grid grid-cols-2 pb-4 pt-2">
-              <div aria-label="Ориентир на завтра" className="min-w-0 px-4">
-                <p className="text-xs text-muted-foreground">Завтра</p>
-                <p className="mt-1 text-[clamp(1.125rem,5.2vw,1.5rem)] font-medium tracking-tight tabular-nums">
-                  {tomorrow.amount !== null ? <>≈&nbsp;{rub(tomorrow.amount)}</> : "—"}
-                </p>
-                {tomorrow.amount === null && (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Нет даты дохода
+              <div className="grid grid-cols-2 pb-4 pt-2">
+                <div aria-label="Ориентир на завтра" className="min-w-0 px-4">
+                  <p className="text-xs text-muted-foreground">Завтра</p>
+                  <p className="mt-1 text-[clamp(1.125rem,5.2vw,1.5rem)] font-medium tracking-tight tabular-nums">
+                    {tomorrow.amount !== null ? <>≈&nbsp;{rub(tomorrow.amount)}</> : "—"}
                   </p>
+                  {tomorrow.amount === null && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Нет даты дохода
+                    </p>
                 )}
               </div>
               <div aria-label="Ориентир на неделю" className="min-w-0 border-l border-border px-4">
@@ -352,7 +355,7 @@ function Today({ s }: { s: State }) {
       </div>
 
       <Dialog open={dialog === "rhythm"} onOpenChange={(open) => !open && setDialog(null)}>
-        <DialogContent className="max-h-[85vh] max-w-sm overflow-y-auto">
+        <DialogContent data-update-safe="true" className="max-h-[85vh] max-w-sm overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Как рассчитаны ориентиры</DialogTitle>
           </DialogHeader>
