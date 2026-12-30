@@ -8,6 +8,7 @@ import {
   loadChats,
   reportSettings,
   storeReportSettings,
+  saveRelayUrl,
   sendReport,
   sendTestMessage,
   reportError,
@@ -293,5 +294,39 @@ describe("explicit Telegram test message", () => {
     storeReportSettings({ ...reportSettings(), chats: [{ id: 123, name: "Я", on: true }] });
     mockFetch.mockResolvedValue(ok());
     expect((await sendTestMessage()).ok).toBe(true);
+  });
+});
+describe("Telegram Yandex Cloud relay", () => {
+  it("validates and routes bot calls through the saved relay URL", async () => {
+    expect(() => saveRelayUrl("https://example.com/fn")).toThrow("report-relay-url");
+    const relay = "https://functions.yandexcloud.net/d4ec4vs6b8507j4r75gc";
+    saveRelayUrl(relay + "/");
+    expect(reportSettings().relayUrl).toBe(relay);
+    mockFetch.mockResolvedValue(ok({ first_name: "Бот", username: "demo" }));
+    await connectBot(token);
+    expect(reportSettings().relayUrl).toBe(relay);
+    expect(mockFetch).toHaveBeenCalledWith(
+      relay,
+      expect.objectContaining({
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const payload = JSON.parse(String(mockFetch.mock.calls[0]?.[1]?.body)) as {
+      token: string;
+      method: string;
+      params: Record<string, string>;
+    };
+    expect(payload).toEqual({ token, method: "getMe", params: {} });
+    storeReportSettings({
+      ...reportSettings(),
+      chats: [{ id: 123, name: "Я", on: true }],
+    });
+    mockFetch.mockClear();
+    mockFetch.mockResolvedValue(ok());
+    expect((await sendTestMessage()).ok).toBe(true);
+    expect(mockFetch.mock.calls[0]?.[0]).toBe(relay);
+    saveRelayUrl("");
+    expect(reportSettings().relayUrl).toBeUndefined();
   });
 });

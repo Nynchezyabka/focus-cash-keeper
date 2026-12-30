@@ -1,4 +1,6 @@
 // Direct calls from this device to Telegram with the person's own bot. No app server in between.
+import { validRelayUrl } from "@/lib/allowed-hosts";
+
 export type TgCode =
   | "tg-token"
   | "tg-blocked"
@@ -20,18 +22,34 @@ export const validToken = (token: string) => /^\d{5,15}:[A-Za-z0-9_-]{30,60}$/.t
 export const maskToken = (token: string) => "••••••••" + token.slice(-4);
 const isCode = (e: unknown, code: TgCode) => e instanceof TgError && e.code === code;
 
-async function call<T>(token: string, method: string, params: Record<string, string> = {}) {
+async function call<T>(
+  token: string,
+  method: string,
+  params: Record<string, string> = {},
+  relayUrl?: string,
+) {
   if (!validToken(token)) throw new TgError("tg-token");
   if (typeof navigator !== "undefined" && navigator.onLine === false)
     throw new TgError("tg-offline");
+  const relay = relayUrl?.trim();
+  if (relay && !validRelayUrl(relay)) throw new TgError("tg-network");
   let response: Response;
   try {
-    // Form encoding keeps this a simple request: Telegram does not answer CORS preflights.
-    response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
-      method: "POST",
-      body: new URLSearchParams(params),
-      signal: AbortSignal.timeout(15000),
-    });
+    if (relay) {
+      response = await fetch(relay, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, method, params }),
+        signal: AbortSignal.timeout(15000),
+      });
+    } else {
+      // Form encoding keeps this a simple request: Telegram does not answer CORS preflights.
+      response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+        method: "POST",
+        body: new URLSearchParams(params),
+        signal: AbortSignal.timeout(15000),
+      });
+    }
   } catch {
     throw new TgError("tg-network");
   }
@@ -67,8 +85,8 @@ export interface Bot {
   name: string;
   username: string;
 }
-export async function botInfo(token: string): Promise<Bot> {
-  const me = await call<{ first_name?: string; username?: string }>(token, "getMe");
+export async function botInfo(token: string, relayUrl?: string): Promise<Bot> {
+  const me = await call<{ first_name?: string; username?: string }>(token, "getMe", {}, relayUrl);
   return { name: me.first_name ?? "Бот", username: me.username ?? "" };
 }
 export interface Chat {
@@ -98,25 +116,30 @@ const chatName = (chat: ChatFields) =>
 export const tokenIn = (pasted: string) =>
   pasted.match(/\d{5,15}:[A-Za-z0-9_-]{30,60}/)?.[0] ?? pasted.trim();
 /** One chat by its number: lets a second device reuse a recipient without waiting for a new message. */
-export async function chatInfo(token: string, id: number): Promise<Chat> {
-  const chat = await call<ChatFields>(token, "getChat", { chat_id: String(id) });
+export async function chatInfo(token: string, id: number, relayUrl?: string): Promise<Chat> {
+  const chat = await call<ChatFields>(token, "getChat", { chat_id: String(id) }, relayUrl);
   return { id, name: chatName(chat) };
 }
 /** People and groups that wrote to the bot recently. One request on a button press, never in the background. */
-export async function findChats(token: string): Promise<Chat[]> {
+export async function findChats(token: string, relayUrl?: string): Promise<Chat[]> {
   const read = () =>
-    call<Update[]>(token, "getUpdates", {
-      timeout: "0",
-      limit: "100",
-      allowed_updates: '["message"]',
-    });
+    call<Update[]>(
+      token,
+      "getUpdates",
+      {
+        timeout: "0",
+        limit: "100",
+        allowed_updates: '["message"]',
+      },
+      relayUrl,
+    );
   let updates: Update[];
   try {
     updates = await read();
   } catch (e) {
     if (!isCode(e, "tg-conflict")) throw e;
     // An old webhook blocks this list. Removing it keeps the messages people already sent.
-    await call(token, "deleteWebhook");
+    await call(token, "deleteWebhook", {}, relayUrl);
     try {
       updates = await read();
     } catch (again) {
@@ -138,6 +161,7 @@ export async function sendMessage(
   html: string,
   plain: string,
   appUrl: string,
+  relayUrl?: string,
 ) {
   const base = { chat_id: String(chatId), link_preview_options: '{"is_disabled":true}' };
   const button = /^https:\/\/(?!localhost|127\.)/.test(appUrl)
@@ -148,12 +172,17 @@ export async function sendMessage(
       }
     : {};
   try {
-    await call(token, "sendMessage", { ...base, text: html, parse_mode: "HTML", ...button });
+    await call(
+      token,
+      "sendMessage",
+      { ...base, text: html, parse_mode: "HTML", ...button },
+      relayUrl,
+    );
   } catch (e) {
     if (!isCode(e, "tg-markup") && !isCode(e, "tg-rejected")) throw e;
     // Telegram answered with a refusal, so nothing was delivered and a second try cannot duplicate.
     try {
-      await call(token, "sendMessage", { ...base, text: plain });
+      await call(token, "sendMessage", { ...base, text: plain }, relayUrl);
     } catch (again) {
       throw isCode(again, "tg-markup") ? new TgError("tg-rejected") : again;
     }

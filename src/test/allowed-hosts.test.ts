@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONNECT_SRC, aiHostAllowed } from "@/lib/allowed-hosts";
+import { CONNECT_SRC, aiHostAllowed, validRelayUrl } from "@/lib/allowed-hosts";
 
 describe("разрешённые адреса ИИ", () => {
   it("известный сервис разрешён и есть в CSP", () => {
@@ -27,7 +27,14 @@ describe("claude-n-codex key detection", () => {
 describe("Telegram CSP", () => {
   it("allows only the official Telegram API, not a former report service", () => {
     expect(CONNECT_SRC).toContain("https://api.telegram.org");
+    expect(CONNECT_SRC).toContain("https://functions.yandexcloud.net");
     expect(CONNECT_SRC).not.toContain("lovable.app");
     expect(CONNECT_SRC).not.toContain("https://*.telegram.org");
+  });
+  it("accepts only HTTPS Yandex Cloud function URLs as a Telegram relay", () => {
+    expect(validRelayUrl("https://functions.yandexcloud.net/d4ec4vs6b8507j4r75gc")).toBe(true);
+    expect(validRelayUrl("http://functions.yandexcloud.net/d4ec4vs6b8507j4r75gc")).toBe(false);
+    expect(validRelayUrl("https://functions.yandexcloud.net/")).toBe(false);
+    expect(validRelayUrl("https://example.com/relay")).toBe(false);
   });
 });

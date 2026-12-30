@@ -1,3 +1,4 @@
+import { validRelayUrl } from "@/lib/allowed-hosts";
 import { dayKey, getState } from "@/lib/budget";
 import {
   makeBalanceReport,
@@ -29,6 +30,7 @@ export interface ReportSettings {
   chats?: Recipient[];
   automatic?: boolean;
   sections?: Partial<Sections>;
+  relayUrl?: string;
   lastSent?: string;
   lastDay?: string;
   attemptedDay?: string;
@@ -81,6 +83,8 @@ const TEXTS: Record<string, string> = {
   "report-no-bot": "Бот не подключён. Вставьте токен из @BotFather.",
   "report-no-recipients": "Отметьте хотя бы одного получателя.",
   "report-chat-id": "ID чата — только цифры; у групп перед ними стоит минус.",
+  "report-relay-url":
+    "Укажите полную ссылку на функцию Яндекс Cloud вида https://functions.yandexcloud.net/...",
 };
 export function reportError(e: unknown, sending = true) {
   const code = e instanceof Error ? e.message : "";
@@ -95,26 +99,44 @@ export function reportError(e: unknown, sending = true) {
     "Не удалось подтвердить отправку. Проверьте Telegram перед повтором: сообщение могло уже прийти. Автоповтор остановлен."
   );
 }
+/** Save or clear the optional HTTPS relay URL used to reach Telegram without VPN. */
+export function saveRelayUrl(input: string) {
+  const current = reportSettings();
+  const url = input.trim().replace(/\/+$/, "");
+  if (!url) {
+    const { relayUrl: _removed, ...rest } = current;
+    storeReportSettings({ ...rest, error: "" });
+    return;
+  }
+  if (!validRelayUrl(url)) throw new Error("report-relay-url");
+  storeReportSettings({ ...current, relayUrl: url, error: "" });
+}
 /** Check identity and selected chats, never send money data or a test message. */
 export async function checkRecipients() {
   const settings = reportSettings();
   if (!settings.token) throw new Error("report-no-bot");
-  const bot = await botInfo(settings.token);
+  const bot = await botInfo(settings.token, settings.relayUrl);
   const targets = (settings.chats ?? []).filter((c) => c.on);
-  for (const chat of targets) await chatInfo(settings.token, chat.id);
+  for (const chat of targets) await chatInfo(settings.token, chat.id, settings.relayUrl);
   return { bot, count: targets.length };
 }
 export async function connectBot(input: string) {
   const token = tokenIn(input);
-  const bot = await botInfo(token);
-  const { sections } = reportSettings();
-  storeReportSettings({ ...(sections ? { sections } : {}), token, bot, chats: [] });
+  const { sections, relayUrl } = reportSettings();
+  const bot = await botInfo(token, relayUrl);
+  storeReportSettings({
+    ...(sections ? { sections } : {}),
+    ...(relayUrl ? { relayUrl } : {}),
+    token,
+    bot,
+    chats: [],
+  });
 }
 /** Adds people who wrote to the bot; choices already made stay. Returns how many chats Telegram showed. */
 export async function loadChats() {
   const settings = reportSettings();
   if (!settings.token) throw new Error("report-no-bot");
-  const found = await findChats(settings.token);
+  const found = await findChats(settings.token, settings.relayUrl);
   const current = reportSettings();
   if (current.token !== settings.token) return 0;
   const known = current.chats ?? [];
@@ -135,7 +157,7 @@ export async function addChat(input: string) {
   const text = input.trim();
   const id = Number(text);
   if (!/^-?\d{1,16}$/.test(text) || !Number.isSafeInteger(id)) throw new Error("report-chat-id");
-  const chat = await chatInfo(settings.token, id);
+  const chat = await chatInfo(settings.token, id, settings.relayUrl);
   const current = reportSettings();
   if (current.token !== settings.token) return;
   storeReportSettings({
@@ -154,8 +176,11 @@ export function chooseRecipient(id: number, on: boolean) {
 }
 /** Local only: the token and recipients leave this device's storage; the display choices stay. */
 export function disconnectBot() {
-  const { sections } = reportSettings();
-  storeReportSettings(sections ? { sections } : {});
+  const { sections, relayUrl } = reportSettings();
+  storeReportSettings({
+    ...(sections ? { sections } : {}),
+    ...(relayUrl ? { relayUrl } : {}),
+  });
 }
 let sending = false;
 const TEST_TEXT = "Бережный бюджет: тестовое сообщение. Связь с этим чатом работает. Это не сводка; данные бюджета не отправлялись.";
@@ -174,7 +199,14 @@ export async function sendTestMessage() {
       let uncertain = false;
       for (const chat of targets) {
         try {
-          await sendMessage(settings.token, chat.id, TEST_TEXT, TEST_TEXT, location.origin);
+          await sendMessage(
+            settings.token,
+            chat.id,
+            TEST_TEXT,
+            TEST_TEXT,
+            location.origin,
+            settings.relayUrl,
+          );
           success++;
           results.push(`${chat.name}: Telegram подтвердил отправку теста.`);
         } catch (e) {
@@ -248,7 +280,7 @@ async function sendOnDevice(daily: boolean) {
     const failed: { name: string; error: unknown }[] = [];
     for (const chat of targets) {
       try {
-        await sendMessage(token, chat.id, html, plain, location.origin);
+        await sendMessage(token, chat.id, html, plain, location.origin, settings.relayUrl);
       } catch (error) {
         failed.push({ name: chat.name, error });
       }

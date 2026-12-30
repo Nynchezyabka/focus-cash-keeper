@@ -16,6 +16,7 @@ import {
   loadChats,
   reportError,
   reportSettings,
+  saveRelayUrl,
   sendReport,
   sendTestMessage,
   storeReportSettings,
@@ -60,6 +61,8 @@ export function BalanceReports({ s }: { s: State }) {
   const [preview, setPreview] = useState(false);
   const [token, setToken] = useState("");
   const [chatId, setChatId] = useState("");
+  const [relayDraft, setRelayDraft] = useState<string | null>(null);
+  const relayInput = relayDraft ?? (settings.relayUrl ?? "");
   const sections = resolveSections(settings.sections);
   const report = makeBalanceReport(s, new Date(), sections.savings);
   const text = reportText(report, sections);
@@ -479,6 +482,62 @@ export function BalanceReports({ s }: { s: State }) {
           </p>
         )}
         <div className="space-y-1 border-t border-border pt-3 text-xs text-muted-foreground">
+          <details className="pb-2">
+            <summary className="cursor-pointer text-sm text-foreground">
+              {settings.relayUrl
+                ? "Связь без VPN (пересыльщик включён)"
+                : "Связь без VPN (пересыльщик Яндекс Cloud)"}
+            </summary>
+            <div className="space-y-2 pt-2">
+              <p className="text-xs text-muted-foreground">
+                Если Telegram недоступен без&nbsp;VPN, вставьте ссылку на&nbsp;свою функцию
+                в&nbsp;Яндекс Cloud — запросы бота пойдут через неё. Ссылка хранится только
+                на&nbsp;этом устройстве.
+              </p>
+              <Input
+                type="url"
+                autoComplete="off"
+                spellCheck={false}
+                aria-label="Ссылка на пересыльщик Яндекс Cloud"
+                placeholder="https://functions.yandexcloud.net/..."
+                value={relayInput}
+                onChange={(e) => setRelayDraft(e.target.value)}
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="secondary"
+                  disabled={busy || relayInput.trim() === (settings.relayUrl ?? "")}
+                  onClick={() => {
+                    setError("");
+                    try {
+                      saveRelayUrl(relayInput);
+                      const saved = reportSettings().relayUrl ?? "";
+                      setRelayDraft(null);
+                      toast(saved ? "Пересыльщик сохранён" : "Пересыльщик отключён");
+                    } catch (e) {
+                      setError(reportError(e, false));
+                    }
+                  }}
+                >
+                  Сохранить
+                </Button>
+                {settings.relayUrl && (
+                  <Button
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => {
+                      setError("");
+                      saveRelayUrl("");
+                      setRelayDraft(null);
+                      toast("Пересыльщик отключён");
+                    }}
+                  >
+                    Убрать
+                  </Button>
+                )}
+              </div>
+            </div>
+          </details>
           <p>
             Телефон и&nbsp;компьютер настраиваются отдельно: токен и&nbsp;получатели хранятся только
             на&nbsp;том устройстве, где их&nbsp;ввели, и&nbsp;не&nbsp;попадают в&nbsp;копии
