@@ -3,7 +3,6 @@ import { Check, Copy, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { makeBalanceReport, reportText, resolveSections, SECTIONS, shareLink } from "@/lib/report";
 import {
@@ -166,8 +165,8 @@ export function BalanceReports({ s }: { s: State }) {
           <summary className="cursor-pointer text-sm">Разделы сводки</summary>
           <div className="grid grid-cols-1 gap-3 pt-3 sm:grid-cols-2">
             {SECTIONS.map(([key, label]) => (
-              <label key={key} className="flex items-center gap-2 text-sm">
-                <Checkbox
+              <label key={key} className="flex items-center gap-3 text-sm">
+                <Switch
                   checked={sections[key]}
                   onCheckedChange={(v) =>
                     storeReportSettings({
@@ -176,7 +175,7 @@ export function BalanceReports({ s }: { s: State }) {
                     })
                   }
                 />
-                {label}
+                <span className="min-w-0">{label}</span>
               </label>
             ))}
           </div>
@@ -342,8 +341,8 @@ export function BalanceReports({ s }: { s: State }) {
                 Найти чаты
               </Button>
               {chats.map((chat) => (
-                <label key={chat.id} className="flex items-center gap-2 text-sm">
-                  <Checkbox
+                <label key={chat.id} className="flex items-center gap-3 text-sm">
+                  <Switch
                     checked={chat.on}
                     disabled={busy}
                     onCheckedChange={(on) => chooseRecipient(chat.id, on === true)}

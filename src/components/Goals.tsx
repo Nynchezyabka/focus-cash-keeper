@@ -25,6 +25,7 @@ import { MethodToggle } from "./Pickers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
+import { Switch } from "@/components/ui/switch";
 import { CatIcon } from "@/components/Shell";
 
 const GOAL_ICONS = [
@@ -275,13 +276,12 @@ function GoalActions({
             onChange={(e) => setSum(e.target.value)}
           />
           {g.family && (
-            <label className="flex items-center gap-2 text-xs">
-              <input
-                type="checkbox"
+            <label className="flex items-center gap-3 text-xs">
+              <Switch
                 checked={spendOwn}
-                onChange={(e) => setSpendOwn(e.target.checked)}
-              />{" "}
-              Списать мою часть ({rub(goalSaved(s, g.id))})
+                onCheckedChange={setSpendOwn}
+              />
+              <span className="min-w-0">Списать мою часть ({rub(goalSaved(s, g.id))})</span>
             </label>
           )}
           {(() => {
@@ -382,9 +382,9 @@ function GoalEditor({ g, onClose }: { g: Partial<Goal>; onClose: () => void }) {
         />
       </label>
       {canFamily && (
-        <label className="flex items-center gap-2 text-xs">
-          <input type="checkbox" checked={family} onChange={(e) => setFam(e.target.checked)} />{" "}
-          Семейная — увидит и сможет пополнять партнёр
+        <label className="flex items-center gap-3 text-xs">
+          <Switch checked={family} onCheckedChange={setFam} />
+          <span className="min-w-0">Семейная&nbsp;— увидит и&nbsp;сможет пополнять партнёр</span>
         </label>
       )}
       <div className="flex gap-2">

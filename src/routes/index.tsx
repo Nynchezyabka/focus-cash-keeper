@@ -980,14 +980,13 @@ function IncomeDialog({ open, onClose, s }: { open: boolean; onClose: () => void
         {fam && !toSavings && <FamilyToggle value={family} onChange={setFam} />}
         {planned && !family && !toSavings && (
           <label className="flex items-start gap-2 rounded-xl bg-secondary p-3 text-sm text-secondary-foreground">
-            <input
-              type="checkbox"
-              className="mt-1"
+            <Switch
+              className="mt-0.5"
               checked={mark}
-              onChange={(e) => setMark(e.target.checked)}
+              onCheckedChange={setMark}
             />
-            <span>
-              Это «{planned.name}» из плана — отметить пришедшей, чтобы не считать её дважды
+            <span className="min-w-0">
+              Это «{planned.name}» из&nbsp;плана&nbsp;— отметить пришедшей, чтобы не&nbsp;считать её дважды
             </span>
           </label>
         )}
